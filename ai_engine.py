@@ -35,8 +35,8 @@ Be professional, helpful, accurate, and easy to understand.
 client = AsyncOpenAI(
     api_key=OPENROUTER_API_KEY,
     base_url="https://openrouter.ai/api/v1",
-    timeout=60.0,
-    max_retries=1,
+    timeout=40.0,
+    max_retries=0,
 )
 
 
@@ -81,7 +81,7 @@ async def ask_ai(question: str, history=None) -> str:
         response = await client.chat.completions.create(
             model=AI_MODEL,
             messages=messages,
-            max_tokens=2000,
+            max_tokens=1200,
             temperature=0.7,
         )
 
