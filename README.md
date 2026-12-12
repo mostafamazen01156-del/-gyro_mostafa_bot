@@ -1,4 +1,3 @@
-
 # MOSTAFA AI 🤖
 
 An Arabic and English AI assistant powered by Telegram and OpenRouter.
@@ -9,22 +8,22 @@ An Arabic and English AI assistant powered by Telegram and OpenRouter.
 - AI-powered question answering.
 - Programming help and code explanations.
 - Ethical and defensive cybersecurity guidance.
-- Conversation history stored in SQLite.
-- Basic owner administration commands.
+- Per-user conversation history stored in SQLite.
+- Owner-only statistics, ban, and unban commands.
+- Persistent user bans stored in SQLite.
 - Telegram bot interface.
 
 ## Project Structure
 
 ```text
-mostafa-ai-bot/
-├── bot.py
-├── config.py
-├── database.py
-├── ai_engine.py
-├── admin.py
-├── requirements.txt
-├── .gitignore
-└── README.md
+bot.py
+config.py
+database.py
+ai_engine.py
+admin.py
+requirements.txt
+.gitignore
+README.md
 ```
 
 ## Requirements
@@ -32,7 +31,7 @@ mostafa-ai-bot/
 - Python 3.10 or newer.
 - Telegram Bot Token.
 - OpenRouter API Key.
-- A hosting service that supports Python.
+- A hosting service that supports Python and persistent storage.
 
 ## Environment Variables
 
@@ -46,7 +45,7 @@ AI_MODEL=openrouter/free
 DATABASE_PATH=mostafa_ai.db
 ```
 
-Never publish real API keys or bot tokens.
+Separate multiple administrator IDs with commas. Never publish real API keys or bot tokens.
 
 ## Installation
 
@@ -66,20 +65,19 @@ python bot.py
 
 - `/start` - Start the bot.
 - `/help` - Show available commands.
-- `/reset` - Clear conversation history.
-- `/admin` - Open the admin menu.
-- `/stats` - Show bot statistics.
-- `/ban USER_ID` - Temporarily ban a user.
-- `/unban USER_ID` - Remove a temporary ban.
+- `/reset` - Clear your conversation history.
+- `/admin` - Show the owner command list.
+- `/stats` - Show bot statistics (owner only).
+- `/ban USER_ID` - Permanently ban a user (owner only).
+- `/unban USER_ID` - Remove a user's ban (owner only).
 
 ## Important Notes
 
 - The bot requires an active hosting service to run continuously.
-- SQLite data must be stored on persistent storage.
-- Admin commands must be registered in the bot application.
-- User registration and ban enforcement must be connected before these features work.
-- AI provider availability and model access depend on OpenRouter.
-- The project must be tested before production deployment.
+- SQLite data must be stored on persistent storage or it may be lost when the host restarts or redeploys.
+- Set `ADMIN_IDS` to your numeric Telegram user ID, or owner commands will not be available.
+- AI model availability, limits, and pricing depend on OpenRouter and the selected model.
+- Test the bot before production use.
 
 ## Security
 
@@ -92,4 +90,4 @@ python bot.py
 
 MOSTAFA AI
 
-Version: 1.0.0
+Version: 1.1.0
