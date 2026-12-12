@@ -35,6 +35,6 @@ AI_MODEL = os.getenv(
     "openrouter/free"
 )
 
-MAX_HISTORY_MESSAGES = 12
+MAX_HISTORY_MESSAGES = 6
 
 MAX_MESSAGE_LENGTH = 4000
