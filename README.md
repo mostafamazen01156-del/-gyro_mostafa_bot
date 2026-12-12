@@ -1,1 +1,0 @@
-# -gyro_mostafa_bot
