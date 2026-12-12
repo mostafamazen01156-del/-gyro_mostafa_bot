@@ -1,66 +1,102 @@
-
 import logging
 
 from telegram import Update
 from telegram.ext import (
     Application,
+    ApplicationHandlerStop,
     CommandHandler,
-    MessageHandler,
     ContextTypes,
+    MessageHandler,
     filters,
 )
 
-from config import BOT_TOKEN
+from config import BOT_TOKEN, MAX_MESSAGE_LENGTH
 from ai_engine import ask_ai
-from database import init_db, get_history, save_message
-from admin import is_admin, admin_command
+from database import (
+    clear_history,
+    get_history,
+    init_db,
+    is_banned,
+    register_user,
+    save_message,
+)
+from admin import (
+    admin_command,
+    ban_command,
+    is_admin,
+    stats_command,
+    unban_command,
+)
 
 logging.basicConfig(
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
     level=logging.INFO,
 )
-
 logger = logging.getLogger("MOSTAFA_AI")
 
 
+async def user_guard(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    message = update.effective_message
+    if not user or not message:
+        return
+
+    register_user(user.id)
+
+    if not is_admin(user.id) and is_banned(user.id):
+        await message.reply_text("⛔ حسابك محظور من استخدام هذا البوت.")
+        raise ApplicationHandlerStop
+
+
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text(
-        "🤖 أهلاً بك في MOSTAFA AI!\n\n"
-        "أنا مساعدك الذكي للبرمجة والأسئلة العامة.\n"
-        "أرسل سؤالك للبدء.\n\n"
-        "/help - المساعدة\n"
-        "/reset - مسح الذاكرة"
-    )
+    message = update.effective_message
+    if message:
+        await message.reply_text(
+            "🤖 أهلاً بك في MOSTAFA AI!\n\n"
+            "أنا مساعدك الذكي للبرمجة والأسئلة العامة.\n"
+            "أرسل سؤالك للبدء.\n\n"
+            "/help - المساعدة\n"
+            "/reset - مسح الذاكرة"
+        )
 
 
 async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text(
-        "📚 أوامر MOSTAFA AI:\n"
-        "/start - البداية\n"
-        "/help - المساعدة\n"
-        "/reset - مسح الذاكرة\n"
-        "/admin - إدارة المالك"
-    )
+    message = update.effective_message
+    if message:
+        await message.reply_text(
+            "📚 أوامر MOSTAFA AI:\n"
+            "/start - البداية\n"
+            "/help - المساعدة\n"
+            "/reset - مسح الذاكرة\n"
+            "/admin - لوحة المالك\n"
+            "/stats - الإحصائيات (للمالك فقط)\n"
+            "/ban USER_ID - حظر مستخدم (للمالك فقط)\n"
+            "/unban USER_ID - فك الحظر (للمالك فقط)"
+        )
 
 
 async def reset(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    from database import clear_history
-
-    clear_history(update.effective_user.id)
-    await update.message.reply_text("🧠 تم مسح ذاكرتك.")
-
-
-async def admin(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not is_admin(update.effective_user.id):
-        await update.message.reply_text("⛔ هذا الأمر للمالك فقط.")
+    user = update.effective_user
+    message = update.effective_message
+    if not user or not message:
         return
 
-    await admin_command(update, context)
+    clear_history(user.id)
+    await message.reply_text("🧠 تم مسح ذاكرتك.")
 
 
 async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    user_id = update.effective_user.id
-    question = update.message.text
+    user = update.effective_user
+    message = update.effective_message
+    if not user or not message or not message.text:
+        return
+
+    question = message.text.strip()
+    if len(question) > MAX_MESSAGE_LENGTH:
+        await message.reply_text(
+            f"رسالتك طويلة جداً. الحد الأقصى {MAX_MESSAGE_LENGTH} حرف."
+        )
+        return
 
     await context.bot.send_chat_action(
         chat_id=update.effective_chat.id,
@@ -68,32 +104,29 @@ async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
     try:
-        history = get_history(user_id)
+        history = get_history(user.id)
         answer = await ask_ai(question, history)
-
         if not answer:
             answer = "لم أتمكن من إنشاء رد. حاول مرة أخرى."
 
-        save_message(user_id, "user", question)
-        save_message(user_id, "assistant", answer)
+        save_message(user.id, "user", question)
+        save_message(user.id, "assistant", answer)
 
-        for start_index in range(0, len(answer), 4000):
-            await update.message.reply_text(
-                answer[start_index:start_index + 4000]
-            )
+        for start_index in range(0, len(answer), 3900):
+            await message.reply_text(answer[start_index:start_index + 3900])
 
     except Exception:
         logger.exception("Message processing failed")
-        await update.message.reply_text(
+        await message.reply_text(
             "حدث خطأ مؤقت. حاول مرة أخرى لاحقاً."
         )
 
 
-async def error_handler(update, context):
+async def error_handler(update: object, context: ContextTypes.DEFAULT_TYPE):
     logger.error("Telegram update failed", exc_info=context.error)
 
 
-async def post_init(application):
+async def post_init(application: Application):
     init_db()
     logger.info("MOSTAFA AI database initialized")
 
@@ -106,14 +139,16 @@ def main():
         .build()
     )
 
+    app.add_handler(MessageHandler(filters.ALL, user_guard), group=-1)
+
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("help", help_command))
     app.add_handler(CommandHandler("reset", reset))
-    app.add_handler(CommandHandler("admin", admin))
-
-    app.add_handler(
-        MessageHandler(filters.TEXT & ~filters.COMMAND, chat)
-    )
+    app.add_handler(CommandHandler("admin", admin_command))
+    app.add_handler(CommandHandler("stats", stats_command))
+    app.add_handler(CommandHandler("ban", ban_command))
+    app.add_handler(CommandHandler("unban", unban_command))
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, chat))
 
     app.add_error_handler(error_handler)
 
