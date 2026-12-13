@@ -61,7 +61,8 @@ def main_menu_keyboard():
          InlineKeyboardButton("🛡 Security Center", callback_data="menu:security")],
         [InlineKeyboardButton("📚 Commands", callback_data="menu:commands"),
          InlineKeyboardButton("⚙️ Settings", callback_data="menu:settings")],
-        [InlineKeyboardButton("ℹ️ About", callback_data="menu:about")],
+        [InlineKeyboardButton("📜 Terms", callback_data="menu:terms"),
+         InlineKeyboardButton("ℹ️ About", callback_data="menu:about")],
     ])
 
 
@@ -103,6 +104,14 @@ MENU_PANELS = {
         "اللغة الحالية: يتم تحديدها تلقائيًا من لغة رسالتك.\n"
         "الذاكرة: تُحفظ المحادثات في قاعدة بيانات البوت.\n"
         "استخدم /reset لمسح سجل محادثتك."
+    ),
+    "terms": (
+        "📜 TERMS OF SERVICE\n\n"
+        "استخدم البوت بشكل قانوني ومسؤول.\n"
+        "لا تستخدم الأدوات ضد حسابات أو أجهزة أو شبكات دون إذن.\n"
+        "احترم خصوصية الآخرين وحقوق الملكية الفكرية.\n"
+        "المستخدم مسؤول عن الأوامر والأنشطة التي ينفذها.\n"
+        "قد تختلف إتاحة النماذج المجانية حسب مزود الخدمة."
     ),
     "about": (
         "ℹ️ ABOUT\n\n"
