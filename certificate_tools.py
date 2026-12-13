@@ -66,9 +66,7 @@ async def cert_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         filename=output.name,
         caption=(
             "🧾 ده ملف CSR الخاص بطلب الشهادة. استخدمه داخل حساب Apple Developer "
-            "المصرّح لك به لإصدار شهادة رسمية.
-
-"
+            "المصرّح لك به لإصدار شهادة رسمية.\n\n"
             "بعد استلام الشهادة من Apple، ابعت ملف .cer هنا، وبعده ملف "
             ".mobileprovision. المفتاح الخاص محفوظ مؤقتًا في ذاكرة البوت فقط."
         ),
