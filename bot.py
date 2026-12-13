@@ -291,8 +291,24 @@ async def process_ai_message(
 
 async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
     message = update.effective_message
-    if message and message.text:
-        await process_ai_message(update, context, message.text.strip())
+    if not message or not message.text:
+        return
+
+    text = message.text.strip()
+    normalized = text.casefold()
+    upper_text = text.upper()
+    if normalized == "menu" or "/menu" == normalized:
+        await menu_command(update, context)
+        return
+    if (
+        "COMMAND CENTER ACTIVATION" in upper_text
+        or "WELCOME YOU ARE CART3R.JAILBREAK" in upper_text
+    ):
+        await menu_command(update, context)
+        return
+
+    if text:
+        await process_ai_message(update, context, text)
 
 
 def is_tiktok_url(link: str) -> bool:
