@@ -2,6 +2,8 @@ import logging
 import time
 from typing import Callable, Optional
 
+from intelligence_router import select_model
+
 from openai import (
     AsyncOpenAI,
     OpenAIError,
@@ -118,28 +120,9 @@ client = AsyncOpenAI(
     max_retries=2,
 )
 
-CODING_TASKS = {"code", "debug", "optimize", "review", "build"}
-
-CODING_HINTS = (
-    "python", "javascript", "typescript", "html", "css", "code", "coding",
-    "program", "programming", "script", "debug", "error", "bug", "api",
-    "database", "sql", "function", "class", "telegram bot", "discord bot",
-    "كود", "برمجة", "برمج", "بوت", "بايثون", "جافاسكريبت", "سكريبت",
-    "خطأ", "ايرور", "تصحيح", "مشكلة في الكود", "موقع", "تطبيق",
-    "دالة", "قاعدة بيانات",
-)
-
-
 def choose_model(question: str, task_type: Optional[str] = None) -> str:
-    """Use the specialized coding router for code commands and code-related questions."""
-    if task_type and task_type.lower() in CODING_TASKS:
-        return AI_CODE_MODEL
-
-    normalized = question.casefold()
-    if any(hint in normalized for hint in CODING_HINTS):
-        return AI_CODE_MODEL
-
-    return AI_MODEL
+    """Choose a task-specific model while preserving current defaults."""
+    return select_model(question, task_type, AI_MODEL, AI_CODE_MODEL)
 
 
 def _build_messages(question: str, history) -> list:
