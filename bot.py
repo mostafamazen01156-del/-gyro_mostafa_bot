@@ -186,7 +186,8 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await message.reply_text(
             "🤖 أهلاً بك في MOSTAFA AI!\n\n"
             "أنا CART3R.JAILBREAK — مساعدك في الأسئلة والبرمجة وأدوات المطورين.\n"
-            "اختار القسم اللي عايز تفتحه من القائمة بالأسفل، أو ابعت سؤالك مباشرة.\n\n"
+            "اختار القسم اللي عايز تفتحه من القائمة بالأسفل، أو ابعت سؤالك مباشرة.\n"
+            "🖼️ ابعت صورة عشان أوصفها وأقرأ النص اللي فيها تلقائيًا، وبعدها تقدر تطلب تحسينها أو تحويلها PDF.\n\n"
             "/help - المساعدة  |  /reset - مسح الذاكرة",
             reply_markup=main_menu_keyboard(),
         )
