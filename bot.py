@@ -28,6 +28,7 @@ from database import (
     register_user,
     save_message,
 )
+from certificate_tools import cert_command, cert_cancel_command, cert_document
 from admin import (
     admin_command,
     ban_command,
@@ -195,7 +196,8 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "/start /help /menu /status /reset\n"
             "/code /debug /explain /optimize /review /build\n"
             "/tiktok LINK\n"
-            "/admin /stats /ban USER_ID /unban USER_ID (للمالك فقط)"
+            "/admin /stats /ban USER_ID /unban USER_ID (للمالك فقط)\\n"
+            "/cert /cert_cancel (تجهيز شهادة Apple للمالك فقط)"
         )
 
 
@@ -427,6 +429,9 @@ def main():
     app.add_handler(MessageHandler(filters.TEXT & filters.Regex(r"^https?://(?:www\.)?(?:tiktok\.com|vm\.tiktok\.com|vt\.tiktok\.com)/"), tiktok_link_message))
     for command in ("code", "debug", "explain", "optimize", "review", "build"):
         app.add_handler(CommandHandler(command, ai_shortcut))
+    app.add_handler(CommandHandler("cert", cert_command))
+    app.add_handler(CommandHandler("cert_cancel", cert_cancel_command))
+    app.add_handler(MessageHandler(filters.Document.ALL, cert_document))
     app.add_handler(CommandHandler("admin", admin_command))
     app.add_handler(CommandHandler("stats", stats_command))
     app.add_handler(CommandHandler("ban", ban_command))
