@@ -265,6 +265,7 @@ async def process_ai_message(
                 history,
                 on_delta=show_streamed_text,
                 task_type=task_type,
+                user_id=user.id,
             )
             if not answer:
                 answer = "لم أتمكن من إنشاء رد. حاول مرة أخرى."
