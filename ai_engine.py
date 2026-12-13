@@ -57,77 +57,89 @@ client = AsyncOpenAI(
 )
 
 
-async def ask_ai(question: str, history=None) -> str:
+async def ask_ai(question: str, history=None, on_delta=None) -> str:
     if not isinstance(question, str) or not question.strip():
         return "من فضلك اكتب سؤالك بشكل صحيح."
 
-    messages = [
-        {
-            "role": "system",
-            "content": SYSTEM_PROMPT
-        }
-    ]
+    messages = [{"role": "system", "content": SYSTEM_PROMPT}]
 
     if isinstance(history, list):
-        valid_history = history[-MAX_HISTORY_MESSAGES:]
-
-        for item in valid_history:
+        for item in history[-MAX_HISTORY_MESSAGES:]:
             if not isinstance(item, dict):
                 continue
-
             role = item.get("role")
             content = item.get("content")
-
             if role not in ("user", "assistant"):
                 continue
-
             if not isinstance(content, str) or not content.strip():
                 continue
+            messages.append({"role": role, "content": content[:12000]})
 
-            messages.append({
-                "role": role,
-                "content": content[:12000]
-            })
-
-    messages.append({
-        "role": "user",
-        "content": question.strip()[:12000]
-    })
+    messages.append({"role": "user", "content": question.strip()[:12000]})
 
     try:
         started_at = time.perf_counter()
-        response = await client.chat.completions.create(
+        stream = await client.chat.completions.create(
             model=AI_MODEL,
             messages=messages,
-            max_tokens=1200,
-            temperature=0.7,
+            max_tokens=6000,
+            stream=True,
+            stream_options={"include_usage": True},
+            extra_body={
+                "reasoning": {
+                    "effort": "high",
+                    "summary": "auto"
+                }
+            },
         )
 
-        if not response.choices:
-            return "لم يصلني رد من محرك الذكاء الاصطناعي. حاول مرة أخرى."
+        answer_parts = []
+        reasoning_tokens = 0
+        returned_model = AI_MODEL
+
+        async for chunk in stream:
+            if getattr(chunk, "model", None):
+                returned_model = chunk.model
+
+            if chunk.usage:
+                details = getattr(chunk.usage, "completion_tokens_details", None)
+                reasoning_tokens = getattr(details, "reasoning_tokens", 0) or 0
+
+            if not chunk.choices:
+                continue
+
+            delta = chunk.choices[0].delta
+            content = getattr(delta, "content", None)
+            if isinstance(content, str) and content:
+                answer_parts.append(content)
+                if on_delta is not None:
+                    try:
+                        await on_delta(content)
+                    except Exception:
+                        logger.warning("Streaming display callback failed", exc_info=True)
 
         elapsed = time.perf_counter() - started_at
         logger.info(
-            "AI request completed in %.2f seconds using model %s",
+            "AI stream completed in %.2f seconds using model %s; reasoning_tokens=%s",
             elapsed,
-            getattr(response, "model", "unknown"),
+            returned_model,
+            reasoning_tokens,
         )
-        answer = response.choices[0].message.content
 
-        if not isinstance(answer, str) or not answer.strip():
-            return "وصل رد فارغ. حاول إرسال سؤالك مرة أخرى."
-
-        return answer.strip()
+        answer = "".join(answer_parts).strip()
+        if not answer:
+            return "لم يصلني رد من محرك الذكاء الاصطناعي. حاول مرة أخرى."
+        return answer
 
     except OpenAIError:
-        logger.exception("AI provider request failed")
+        logger.exception("AI provider streaming request failed")
         return (
             "حصلت مشكلة أثناء الاتصال بالذكاء الاصطناعي. "
-            "حاول مرة أخرى بعد قليل."
+            "تأكد من وجود رصيد في OpenRouter وحاول مرة أخرى."
         )
 
     except Exception:
-        logger.exception("Unexpected AI engine error")
+        logger.exception("Unexpected AI engine streaming error")
         return (
             "حدث خطأ غير متوقع أثناء معالجة طلبك. "
             "حاول مرة أخرى لاحقاً."
