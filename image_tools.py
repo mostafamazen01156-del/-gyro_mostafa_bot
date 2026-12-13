@@ -129,7 +129,7 @@ def image_keyboard() -> InlineKeyboardMarkup:
     ])
 
 
-async def _send_analysis(message, path: str):
+async def _send_analysis(message, path: str, question: str | None = None):
     status = await message.reply_text("🔍 بفحص الصورة وبقرأ النصوص...")
     try:
         answer = await analyze_image(path)
@@ -172,7 +172,7 @@ async def handle_image(update: Update, context: ContextTypes.DEFAULT_TYPE):
             reply_markup=image_keyboard(),
         )
         if message.caption and message.caption.strip():
-            await _send_analysis(message, path)
+            await _send_analysis(message, path, message.caption.strip())
     except ValueError as exc:
         await status.edit_text(str(exc))
     except Exception:
@@ -252,7 +252,14 @@ async def try_handle_image_text(update: Update, context: ContextTypes.DEFAULT_TY
             )
         return True
     if any(term in normalized for term in read_terms):
-        await _send_analysis(update.effective_message, path)
+        question = None
+        if "ترجم" in normalized or "translate" in normalized:
+            question = (
+                "اقرأ النص الظاهر في الصورة حرفيًا، ثم ترجمه حسب اللغة المطلوبة في رسالة المستخدم. "
+                "لو لم يحدد لغة، ترجم إلى العربية المصرية. اذكر النص الأصلي والترجمة كلٌ في قسم منفصل. "
+                f"طلب المستخدم: {text}"
+            )
+        await _send_analysis(update.effective_message, path, question)
         return True
     # Generative object removal/background replacement is intentionally not faked.
     edit_terms = ("امسح", "احذف", "شيل الشخص", "غير الخلفية", "بدل الخلفية",
