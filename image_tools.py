@@ -86,7 +86,7 @@ def _build_vision_prompt(question: str | None = None) -> str:
         "والخطوة التالية. لا تدّعِ أنك شغّلت الكود أو أصلحت الجهاز."
     )
     if question:
-        prompt += "\\n\\nطلب المستخدم أو وصفه للصورة:\\n" + question[:3000]
+        prompt += "\n\nطلب المستخدم أو وصفه للصورة:\n" + question[:3000]
     return prompt
 
 
