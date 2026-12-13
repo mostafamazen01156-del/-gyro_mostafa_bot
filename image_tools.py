@@ -292,7 +292,7 @@ def edit_image_local(image_bytes: bytes, prompt: str):
             if any(x in text for x in ("ابيض واسود", "أبيض وأسود", "اسود وابيض", "black and white", "grayscale")):
                 img = ImageOps.grayscale(img).convert("RGB")
             elif any(x in text for x in ("لف الصورة", "دوّر الصورة", "دور الصورة", "rotate")):
-                angle = 180 if any(x in text for x in ("180", "نص لفة", "نصف لفة")) else 270
+                angle = 180 if any(x in text for x in ("180", "نص لفة", "نصف لفة")) else (90 if "90" in text else 270)
                 img = img.rotate(angle, expand=True)
             elif any(x in text for x in ("اقلب الصورة", "اعكس الصورة", "flip")):
                 img = ImageOps.mirror(img)
