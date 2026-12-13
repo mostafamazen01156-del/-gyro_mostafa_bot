@@ -171,8 +171,10 @@ async def handle_image(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "وأقويها أو أحولها PDF من الأزرار دي.",
             reply_markup=image_keyboard(),
         )
-        if message.caption and message.caption.strip():
-            await _send_analysis(message, path, message.caption.strip())
+        # Analyze every uploaded image immediately; a caption becomes the
+        # analysis instruction (for example, "translate the text").
+        question = message.caption.strip() if message.caption and message.caption.strip() else None
+        await _send_analysis(message, path, question)
     except ValueError as exc:
         await status.edit_text(str(exc))
     except Exception:
