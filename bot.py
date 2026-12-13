@@ -50,6 +50,7 @@ _user_locks = {}
 
 # Short-lived image context: kept in memory for 15 minutes, never persisted to disk.
 _IMAGE_CONTEXT = {}
+_IMAGE_SUMMARY = {}
 _IMAGE_CONTEXT_TTL = 15 * 60
 
 
@@ -60,9 +61,13 @@ def _get_recent_image(user_id: int):
     image_bytes, saved_at = item
     if time.monotonic() - saved_at > _IMAGE_CONTEXT_TTL:
         _IMAGE_CONTEXT.pop(user_id, None)
+        _IMAGE_SUMMARY.pop(user_id, None)
         return None
     # Refresh the 15-minute window while the user is actively discussing this image.
     _IMAGE_CONTEXT[user_id] = (image_bytes, time.monotonic())
+    summary_item = _IMAGE_SUMMARY.get(user_id)
+    if summary_item and time.monotonic() - summary_item[1] > _IMAGE_CONTEXT_TTL:
+        _IMAGE_SUMMARY.pop(user_id, None)
     return image_bytes
 
 
@@ -73,6 +78,7 @@ def _save_recent_image(user_id: int, image_bytes: bytes):
     for key in expired:
         _IMAGE_CONTEXT.pop(key, None)
     _IMAGE_CONTEXT[user_id] = (image_bytes, now)
+    _IMAGE_SUMMARY.pop(user_id, None)
 
 
 async def handle_image_request(message, user_id: int, image_bytes: bytes, prompt: str):
@@ -112,6 +118,7 @@ async def handle_image_request(message, user_id: int, image_bytes: bytes, prompt
         visual_context = (visual_context or "").strip()
         if not visual_context:
             visual_context = "لم يتمكن محلل الصور من استخراج معلومات من الصورة."
+        _IMAGE_SUMMARY[user_id] = (visual_context, time.monotonic())
 
         history = get_history(user_id)
         unified_question = (
@@ -328,6 +335,7 @@ async def process_ai_message(
     context: ContextTypes.DEFAULT_TYPE,
     question: str,
     task_type: str | None = None,
+    image_context: str | None = None,
 ):
     user = update.effective_user
     message = update.effective_message
@@ -359,8 +367,16 @@ async def process_ai_message(
                     except Exception:
                         logger.debug("Streaming display edit skipped", exc_info=True)
 
+            ai_question = question
+            if image_context:
+                ai_question = (
+                    "سياق صورة سابقة للمستخدم (استخدمه فقط إذا كان السؤال الحالي متعلقًا بها؛ "
+                    "لو السؤال عام أو عن موضوع آخر فتجاهل سياق الصورة):\n"
+                    + image_context + "\n\nرسالة المستخدم الحالية:\n" + question
+                )
+
             answer = await ask_ai(
-                question,
+                ai_question,
                 history,
                 on_delta=show_streamed_text,
                 task_type=task_type,
@@ -410,7 +426,15 @@ async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
         user = update.effective_user
         if user:
             image_bytes = _get_recent_image(user.id)
+            summary_item = _IMAGE_SUMMARY.get(user.id)
+            if image_bytes and summary_item:
+                # Keep ordinary chat behavior; provide image details as optional context.
+                await process_ai_message(
+                    update, context, text, image_context=summary_item[0]
+                )
+                return
             if image_bytes:
+                # The first message after an image becomes its initial instruction.
                 await handle_image_request(message, user.id, image_bytes, text)
                 return
         await process_ai_message(update, context, text)
@@ -518,6 +542,7 @@ async def reset(update: Update, context: ContextTypes.DEFAULT_TYPE):
     async with get_user_lock(user.id):
         clear_history(user.id)
         _IMAGE_CONTEXT.pop(user.id, None)
+        _IMAGE_SUMMARY.pop(user.id, None)
     await message.reply_text("🧠 تم مسح ذاكرتك وسياق الصورة المؤقت.")
 
 
