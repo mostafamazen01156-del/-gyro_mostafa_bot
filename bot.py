@@ -28,7 +28,9 @@ from database import (
     register_user,
     save_message,
 )
-from image_enhancer import enhance_image\n\nfrom admin import (
+from image_enhancer import enhance_image
+
+from admin import (
     admin_command,
     ban_command,
     is_admin,
