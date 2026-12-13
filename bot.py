@@ -78,7 +78,7 @@ async def handle_image_request(message, user_id: int, image_bytes: bytes, prompt
     if not prompt:
         _save_recent_image(user_id, image_bytes)
         await message.reply_text(
-            "🖼️ الصورة وصلت يا boss man. قولّي عايز أعمل فيها إيه؟\\n"
+            "🖼️ الصورة وصلت يا boss man. قولّي عايز أعمل فيها إيه؟\n"
             "مثال: حللها، اقرأ الكلام، لفّ الصورة، أو حوّلها أبيض وأسود."
         )
         return
