@@ -125,18 +125,18 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     await query.answer()
     section = (query.data or "").partition(":")[2]
-    if section not in MENU_PANELS:
-        await query.edit_message_text("القسم غير معروف.", reply_markup=main_menu_keyboard())
-        return
-    keyboard = InlineKeyboardMarkup([
-        [InlineKeyboardButton("⬅️ رجوع للقائمة", callback_data="menu:home")]
-    ])
     if section == "home":
         await query.edit_message_text(
             "🔴 MOSTAFA AI COMMAND CENTER\nاختار القسم اللي عايز تفتحه:",
             reply_markup=main_menu_keyboard(),
         )
         return
+    if section not in MENU_PANELS:
+        await query.edit_message_text("القسم غير معروف.", reply_markup=main_menu_keyboard())
+        return
+    keyboard = InlineKeyboardMarkup([
+        [InlineKeyboardButton("⬅️ رجوع للقائمة", callback_data="menu:home")]
+    ])
     await query.edit_message_text(MENU_PANELS[section], reply_markup=keyboard)
 
 
