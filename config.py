@@ -44,8 +44,11 @@ DATABASE_PATH = os.getenv("DATABASE_PATH", "mostafa_ai.db")
 
 # OpenRouter adaptive routers select suitable models for each task.
 # These values can be overridden in the hosting environment.
-AI_MODEL = os.getenv("AI_MODEL", "openrouter/auto").strip()
-AI_CODE_MODEL = os.getenv("AI_CODE_MODEL", "openrouter/auto-code").strip()
+AI_MODEL = os.getenv("AI_MODEL", "anthropic/claude-fable-5.2").strip()
+AI_CODE_MODEL = os.getenv("AI_CODE_MODEL", "anthropic/claude-fable-5.2").strip()
+AI_REASONING_EFFORT = os.getenv("AI_REASONING_EFFORT", "max").strip().lower()
+if AI_REASONING_EFFORT not in {"low", "medium", "high", "max"}:
+    raise RuntimeError("AI_REASONING_EFFORT must be low, medium, high, or max.")
 
 # Persistent conversation context is stored by database.py in SQLite.
 MAX_HISTORY_MESSAGES = get_int_env("MAX_HISTORY_MESSAGES", 20)
