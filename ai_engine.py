@@ -63,6 +63,7 @@ For code requests:
 
 RESPONSE QUALITY
 For difficult requests, carefully work through the problem before answering.
+- Give complete, self-contained answers. Do not stop mid-list, mid-code-block, or mid-sentence; if output space is limited, prioritize a complete usable solution.
 Check assumptions, edge cases, compatibility, and likely failure points.
 Prefer a working, maintainable solution over impressive but fragile code.
 If a critical detail is missing, ask one concise question. Otherwise make reasonable assumptions and state them.
@@ -226,6 +227,7 @@ async def ask_ai(
     started_at = time.perf_counter()
     returned_model = model
     usage = None
+    finish_reason = None
 
     try:
         stream = await client.chat.completions.create(
@@ -248,7 +250,10 @@ async def ask_ai(
             if not chunk.choices:
                 continue
 
-            delta = chunk.choices[0].delta
+            choice = chunk.choices[0]
+            if getattr(choice, "finish_reason", None):
+                finish_reason = choice.finish_reason
+            delta = choice.delta
             content = getattr(delta, "content", None)
 
             if isinstance(content, str) and content:
@@ -260,6 +265,39 @@ async def ask_ai(
                         logger.warning("Streaming display callback failed", exc_info=True)
 
         answer = "".join(answer_parts).strip()
+
+        # Some providers stop at the token ceiling without completing the answer.
+        # Continue once, preserving the partial assistant response as context.
+        if answer and finish_reason == "length":
+            logger.warning("Model reached output token limit; requesting one continuation: model=%s", returned_model)
+            continuation_messages = messages + [
+                {"role": "assistant", "content": answer},
+                {"role": "user", "content": "أكمل من آخر نقطة توقفت عندها فقط، بدون إعادة ما سبق، وأنهِ الإجابة كاملة."},
+            ]
+            continuation = await client.chat.completions.create(
+                model=model,
+                messages=continuation_messages,
+                max_tokens=MAX_OUTPUT_TOKENS,
+                stream=True,
+                stream_options={"include_usage": True},
+            )
+            continuation_parts = []
+            async for chunk in continuation:
+                if not chunk.choices:
+                    continue
+                content = getattr(chunk.choices[0].delta, "content", None)
+                if isinstance(content, str) and content:
+                    continuation_parts.append(content)
+                    if on_delta is not None:
+                        try:
+                            await on_delta(content)
+                        except Exception:
+                            logger.warning("Continuation display callback failed", exc_info=True)
+                chunk_usage = getattr(chunk, "usage", None)
+                if chunk_usage is not None:
+                    usage = chunk_usage
+            answer = (answer + "".join(continuation_parts)).strip()
+
         elapsed = time.perf_counter() - started_at
 
         def usage_value(name: str) -> int:
