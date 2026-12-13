@@ -43,3 +43,12 @@ python -m compileall -q .
 ```
 
 Production deployment is intentionally not part of this branch.
+
+
+## Complete AI stack integration (optional services)
+
+The complete-ai-stack branch adds bounded multi-agent planning/review, Tavily-backed retrieval,
+vision input, document extraction, optional audio transcription, and E2B sandbox execution.
+These capabilities use separate optional credentials and do not silently create accounts or
+spend third-party credits. Without the relevant key, that feature returns a clear disabled
+message while existing text chat and commands continue to work.

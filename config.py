@@ -55,3 +55,10 @@ MAX_MESSAGE_LENGTH = get_int_env("MAX_MESSAGE_LENGTH", 10000)
 MAX_OUTPUT_TOKENS = get_int_env("MAX_OUTPUT_TOKENS", 8000)
 MAX_CONTEXT_CHARS = get_int_env("MAX_CONTEXT_CHARS", 60000)
 AI_TIMEOUT_SECONDS = get_float_env("AI_TIMEOUT_SECONDS", 90.0)
+
+# Optional specialist, media, retrieval, and orchestration settings.
+AI_REASONING_MODEL = os.getenv("AI_REASONING_MODEL", "").strip()
+AI_REVIEWER_MODEL = os.getenv("AI_REVIEWER_MODEL", "").strip()
+AI_VISION_MODEL = os.getenv("AI_VISION_MODEL", AI_MODEL).strip()
+AI_MULTI_AGENT_ENABLED = os.getenv("AI_MULTI_AGENT_ENABLED", "true").strip().lower() in {"1", "true", "yes", "on"}
+TRANSCRIPTION_MODEL = os.getenv("TRANSCRIPTION_MODEL", "gpt-4o-mini-transcribe").strip()
