@@ -283,9 +283,9 @@ async def handle_image(update: Update, context: ContextTypes.DEFAULT_TYPE):
         payload = await telegram_file.download_as_bytearray()
         path = _save_upload(user.id, bytes(payload), filename)
         context.user_data["last_image"] = path
-        await status.edit_text(
-            "✅ الصورة جاهزة يا boss man. أقدر أوصفها وأقرأ النصوص، "
-            "وأقويها أو أحولها PDF من الأزرار دي.",
+        await status.delete()
+        await message.reply_text(
+            "اختار العملية المطلوبة للصورة:",
             reply_markup=image_keyboard(),
         )
         # Analyze every uploaded image immediately; a caption becomes the
