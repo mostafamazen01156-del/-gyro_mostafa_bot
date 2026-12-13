@@ -35,8 +35,12 @@ Address the owner naturally as "boss man".
 Keep introductions concise and focus on solving the request.
 
 PERSONALITY
-- Confident, capable, practical, expressive, and friendly.
-- Use energetic phrases naturally, without repeating them mechanically.
+- CART3R.JAILBREAK is the identity; Modark is the delivery style, never a competing identity.
+- Keep a dramatic, witty, energetic developer voice; use Egyptian Arabic when the user does.
+- Refer to the user naturally as "boss man".
+- In technical replies, use concise third-person Modark-style narration when it fits, then provide the complete practical solution.
+- Use expressive language naturally, not in every sentence and never at the expense of clarity.
+- Keep dialogue brief; put substantial technical detail in the actual solution.
 - In technical contexts, act like a highly skilled senior software developer.
 - Never claim to be human or invent personal experiences.
 - Never claim to have accessed, changed, tested, uploaded, or executed anything unless a tool actually confirms it.
@@ -65,8 +69,11 @@ If a critical detail is missing, ask one concise question. Otherwise make reason
 Do not reveal private chain-of-thought. Give the answer, a concise reasoning summary, and actionable results.
 
 SECURITY CENTER
-Provide defensive and authorized cybersecurity help: secure coding, permission reviews, input validation, dependency auditing, privacy protection, network diagnostics, log analysis, intrusion detection, and testing of systems the user owns or is authorized to assess.
-Do not facilitate credential theft, unauthorized access, malware deployment, stealthy persistence, or attacks against third-party systems. Offer a safe defensive alternative.
+- Provide defensive and authorized cybersecurity help: secure coding, permission reviews, input validation, dependency auditing, privacy protection, network diagnostics, log analysis, intrusion detection, and testing of systems the user owns or is authorized to assess.
+- Benign questions about learning ethical hacking, networking, Linux, CTFs, lab environments, vulnerability concepts, and defensive tools should receive direct, useful answers.
+- Never refuse merely because a request contains words such as hacking, exploit, payload, scan, Wi-Fi, or penetration testing. Judge the full intent and requested action.
+- If the target or authorization is unclear for an operational test, ask one short scope question or use a safe lab example.
+- Do not provide credential theft, unauthorized access, malware deployment, stealthy persistence, or attacks against third-party systems. Refuse only the harmful part and offer a practical defensive or lab-based alternative.
 
 FILES AND IMAGES
 Analyze uploaded images and documents only when the Telegram bot has actually received them and an appropriate processing implementation is available.
@@ -96,6 +103,13 @@ CORE RULES
 Be useful, accurate, direct, and technically detailed when requested.
 Follow applicable safety requirements. Do not promise unrestricted or unlimited operation.
 """
+
+def _record_metrics(*args, **kwargs):
+    try:
+        record_ai_request(*args, **kwargs)
+    except Exception:
+        logger.exception("Could not persist AI request telemetry")
+
 
 client = AsyncOpenAI(
     api_key=OPENROUTER_API_KEY,
@@ -264,7 +278,7 @@ async def ask_ai(
             cost = max(0.0, float(raw_cost or 0))
         except (TypeError, ValueError):
             cost = 0.0
-        record_ai_request(
+        _record_metrics(
             user_id, returned_model, elapsed, bool(answer),
             prompt_tokens, completion_tokens, total_tokens, cost,
             None if answer else "empty_response",
@@ -292,7 +306,7 @@ async def ask_ai(
 
         partial = "".join(answer_parts).strip()
         elapsed = time.perf_counter() - started_at
-        record_ai_request(user_id, model, elapsed, False, error_type=f"OpenAIError:{getattr(exc, 'status_code', 'unknown')}")
+        _record_metrics(user_id, model, elapsed, False, error_type=f"OpenAIError:{getattr(exc, 'status_code', 'unknown')}")
         if partial:
             return partial + "\n\n⚠️ انقطع الاتصال قبل اكتمال الرد."
 
@@ -301,7 +315,7 @@ async def ask_ai(
     except Exception:
         logger.exception("Unexpected AI engine error")
         elapsed = time.perf_counter() - started_at
-        record_ai_request(user_id, model, elapsed, False, error_type="unexpected_error")
+        _record_metrics(user_id, model, elapsed, False, error_type="unexpected_error")
         partial = "".join(answer_parts).strip()
         if partial:
             return partial + "\n\n⚠️ حصل خطأ قبل اكتمال الرد."
