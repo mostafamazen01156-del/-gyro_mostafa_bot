@@ -28,7 +28,6 @@ from database import (
     register_user,
     save_message,
 )
-from image_tools import register_image_handlers, try_handle_image_text
 from admin import (
     admin_command,
     ban_command,
@@ -187,7 +186,6 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "🤖 أهلاً بك في MOSTAFA AI!\n\n"
             "أنا CART3R.JAILBREAK — مساعدك في الأسئلة والبرمجة وأدوات المطورين.\n"
             "اختار القسم اللي عايز تفتحه من القائمة بالأسفل، أو ابعت سؤالك مباشرة.\n"
-            "🖼️ ابعت صورة عشان أوصفها وأقرأ النص اللي فيها تلقائيًا، وبعدها تقدر تطلب تحسينها أو تحويلها PDF.\n\n"
             "/help - المساعدة  |  /reset - مسح الذاكرة",
             reply_markup=main_menu_keyboard(),
         )
@@ -323,8 +321,6 @@ async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if text:
-        if await try_handle_image_text(update, context, text):
-            return
         await process_ai_message(update, context, text)
 
 
@@ -425,7 +421,6 @@ def main():
     )
 
     app.add_handler(MessageHandler(filters.ALL, user_guard), group=-1)
-    register_image_handlers(app)
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("help", help_command))
     app.add_handler(CommandHandler("menu", menu_command))
