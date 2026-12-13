@@ -10,6 +10,8 @@ from openai import (
     RateLimitError,
 )
 
+from database import record_ai_request
+
 from config import (
     OPENROUTER_API_KEY,
     AI_MODEL,
@@ -197,6 +199,7 @@ async def ask_ai(
     history=None,
     on_delta: Optional[Callable] = None,
     task_type: Optional[str] = None,
+    user_id: Optional[int] = None,
 ) -> str:
     if not isinstance(question, str) or not question.strip():
         return "من فضلك اكتب سؤالك بشكل صحيح."
@@ -246,6 +249,27 @@ async def ask_ai(
         answer = "".join(answer_parts).strip()
         elapsed = time.perf_counter() - started_at
 
+        def usage_value(name: str) -> int:
+            value = getattr(usage, name, 0) if usage is not None else 0
+            try:
+                return max(0, int(value or 0))
+            except (TypeError, ValueError):
+                return 0
+
+        prompt_tokens = usage_value("prompt_tokens")
+        completion_tokens = usage_value("completion_tokens")
+        total_tokens = usage_value("total_tokens") or (prompt_tokens + completion_tokens)
+        raw_cost = getattr(usage, "cost", 0) if usage is not None else 0
+        try:
+            cost = max(0.0, float(raw_cost or 0))
+        except (TypeError, ValueError):
+            cost = 0.0
+        record_ai_request(
+            user_id, returned_model, elapsed, bool(answer),
+            prompt_tokens, completion_tokens, total_tokens, cost,
+            None if answer else "empty_response",
+        )
+
         logger.info(
             "AI request completed: model=%s requested_model=%s seconds=%.2f usage=%s",
             returned_model,
@@ -267,6 +291,8 @@ async def ask_ai(
         )
 
         partial = "".join(answer_parts).strip()
+        elapsed = time.perf_counter() - started_at
+        record_ai_request(user_id, model, elapsed, False, error_type=f"OpenAIError:{getattr(exc, 'status_code', 'unknown')}")
         if partial:
             return partial + "\n\n⚠️ انقطع الاتصال قبل اكتمال الرد."
 
@@ -274,6 +300,8 @@ async def ask_ai(
 
     except Exception:
         logger.exception("Unexpected AI engine error")
+        elapsed = time.perf_counter() - started_at
+        record_ai_request(user_id, model, elapsed, False, error_type="unexpected_error")
         partial = "".join(answer_parts).strip()
         if partial:
             return partial + "\n\n⚠️ حصل خطأ قبل اكتمال الرد."
