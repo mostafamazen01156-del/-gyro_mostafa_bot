@@ -19,7 +19,7 @@ from telegram.ext import (
 
 from config import BOT_TOKEN, MAX_MESSAGE_LENGTH
 from ai_engine import ask_ai
-from image_tools import analyze_image_async
+from image_tools import analyze_image_async, edit_image_local_async, is_image_edit_request
 from tiktok_downloader import download_tiktok_video
 from database import (
     clear_history,
@@ -47,6 +47,63 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 logger = logging.getLogger("MOSTAFA_AI")
 
 _user_locks = {}
+
+# Short-lived image context: kept in memory for 15 minutes, never persisted to disk.
+_IMAGE_CONTEXT = {}
+_IMAGE_CONTEXT_TTL = 15 * 60
+
+
+def _get_recent_image(user_id: int):
+    item = _IMAGE_CONTEXT.get(user_id)
+    if not item:
+        return None
+    image_bytes, saved_at = item
+    if time.monotonic() - saved_at > _IMAGE_CONTEXT_TTL:
+        _IMAGE_CONTEXT.pop(user_id, None)
+        return None
+    return image_bytes
+
+
+def _save_recent_image(user_id: int, image_bytes: bytes):
+    now = time.monotonic()
+    expired = [key for key, (_, saved_at) in _IMAGE_CONTEXT.items()
+               if now - saved_at > _IMAGE_CONTEXT_TTL]
+    for key in expired:
+        _IMAGE_CONTEXT.pop(key, None)
+    _IMAGE_CONTEXT[user_id] = (image_bytes, now)
+
+
+async def handle_image_request(message, user_id: int, image_bytes: bytes, prompt: str):
+    prompt = (prompt or "").strip()
+    if not prompt:
+        _save_recent_image(user_id, image_bytes)
+        await message.reply_text(
+            "🖼️ الصورة وصلت يا boss man. قولّي عايز أعمل فيها إيه؟\\n"
+            "مثال: حللها، اقرأ الكلام، لفّ الصورة، أو حوّلها أبيض وأسود."
+        )
+        return
+
+    if is_image_edit_request(prompt):
+        edited = await edit_image_local_async(image_bytes, prompt)
+        if edited:
+            await message.reply_photo(photo=edited, caption="✅ تم تنفيذ التعديل المحلي على الصورة.")
+        else:
+            await message.reply_text(
+                "فاهم طلب التعديل، لكن النوع ده محتاج محرّك تعديل/إزالة عناصر بالذكاء الاصطناعي. "
+                "المتاح حاليًا مجانًا على البوت لا ينفّذ حذف الأشخاص أو تغيير محتوى الصورة، "
+                "ومش هبعتلك تحليل على إنه تعديل."
+            )
+        _IMAGE_CONTEXT.pop(user_id, None)
+        return
+
+    status = await message.reply_text("🖼️ استلمت طلبك مع الصورة. جاري المعالجة...")
+    result = await analyze_image_async(image_bytes, prompt)
+    result = result or "لم أتمكن من معالجة الصورة. حاول مرة أخرى."
+    chunks = [result[i:i + 3900] for i in range(0, len(result), 3900)]
+    await status.edit_text(chunks[0])
+    for chunk in chunks[1:]:
+        await message.reply_text(chunk)
+    _IMAGE_CONTEXT.pop(user_id, None)
 
 
 def get_user_lock(user_id: int) -> asyncio.Lock:
@@ -323,41 +380,40 @@ async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if text:
+        user = update.effective_user
+        if user:
+            image_bytes = _get_recent_image(user.id)
+            if image_bytes:
+                await handle_image_request(message, user.id, image_bytes, text)
+                return
         await process_ai_message(update, context, text)
-
 
 
 async def image_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     message = update.effective_message
-    if not message:
+    user = update.effective_user
+    if not message or not user:
         return
 
-    if message.photo:
-        telegram_file = await context.bot.get_file(message.photo[-1].file_id)
-    elif message.document and (message.document.mime_type or "").startswith("image/"):
-        if message.document.file_size and message.document.file_size > 20 * 1024 * 1024:
-            await message.reply_text("حجم الصورة كبير جداً. ابعت صورة أقل من 20 ميجابايت.")
-            return
-        telegram_file = await context.bot.get_file(message.document.file_id)
-    else:
-        return
-
-    status = await message.reply_text("🖼️ استلمت الصورة. جاري تحليلها...")
     try:
+        if message.photo:
+            telegram_file = await context.bot.get_file(message.photo[-1].file_id)
+        elif message.document and (message.document.mime_type or "").startswith("image/"):
+            if message.document.file_size and message.document.file_size > 20 * 1024 * 1024:
+                await message.reply_text("حجم الصورة كبير جداً. ابعت صورة أقل من 20 ميجابايت.")
+                return
+            telegram_file = await context.bot.get_file(message.document.file_id)
+        else:
+            return
+
         image_bytes = bytes(await telegram_file.download_as_bytearray())
-        prompt = (message.caption or "").strip()
-        if not prompt:
-            prompt = "صِف الصورة بالتفصيل، واقرأ النصوص الموجودة فيها واشرح محتواها."
-        result = await analyze_image_async(image_bytes, prompt)
-        if not result:
-            result = "لم أتمكن من تحليل الصورة. حاول مرة أخرى."
-        chunks = [result[i:i + 3900] for i in range(0, len(result), 3900)]
-        await status.edit_text(chunks[0])
-        for chunk in chunks[1:]:
-            await message.reply_text(chunk)
+        if not image_bytes:
+            await message.reply_text("تعذر تنزيل الصورة من تيليجرام. جرّب إرسالها مرة تانية.")
+            return
+        await handle_image_request(message, user.id, image_bytes, message.caption or "")
     except Exception:
         logger.exception("Image message processing failed")
-        await status.edit_text("حدث خطأ أثناء معالجة الصورة. راجع سجل الاستضافة وحاول مرة أخرى.")
+        await message.reply_text("حدث خطأ أثناء استقبال الصورة. حاول إرسالها مرة أخرى.")
 
 
 
