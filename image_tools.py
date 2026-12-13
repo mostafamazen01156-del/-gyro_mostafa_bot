@@ -33,7 +33,23 @@ client = AsyncOpenAI(
     timeout=90,
     max_retries=1,
 )
+# Optional independent fallback. It stays disabled until GEMINI_API_KEY is set.
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
+GEMINI_IMAGE_MODEL = os.getenv("GEMINI_IMAGE_MODEL", "gemini-2.5-flash-lite").strip()
+gemini_client = (
+    AsyncOpenAI(
+        api_key=GEMINI_API_KEY,
+        base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
+        timeout=90,
+        max_retries=0,
+    )
+    if GEMINI_API_KEY else None
+)
 IMAGE_DIR = Path(tempfile.gettempdir()) / "mostafa_ai_images"
+
+
+class VisionFallbackError(Exception):
+    """Both the primary vision provider and its optional fallback failed."""
 
 
 def _vision_provider_error_message(exc: OpenAIError) -> str:
@@ -144,19 +160,51 @@ async def analyze_image(
     image_data = Path(path).read_bytes()
     encoded = base64.b64encode(image_data).decode("ascii")
     prompt = _build_vision_prompt(question, previous_analysis)
-    response = await client.chat.completions.create(
-        model=IMAGE_MODEL,
-        messages=[{
-            "role": "user",
-            "content": [
-                {"type": "text", "text": prompt},
-                {"type": "image_url", "image_url": {
-                    "url": f"data:{_mime_for(path)};base64,{encoded}"
-                }},
-            ],
-        }],
-        max_tokens=1000,
-    )
+    messages = [{
+        "role": "user",
+        "content": [
+            {"type": "text", "text": prompt},
+            {"type": "image_url", "image_url": {
+                "url": f"data:{_mime_for(path)};base64,{encoded}"
+            }},
+        ],
+    }]
+    try:
+        response = await client.chat.completions.create(
+            model=IMAGE_MODEL,
+            messages=messages,
+            max_tokens=1000,
+        )
+    except OpenAIError as primary_exc:
+        raw_message = str(primary_exc).lower()
+        is_daily_limit = (
+            getattr(primary_exc, "status_code", None) == 429
+            and any(term in raw_message for term in (
+                "daily", "per day", "quota", "credits", "free-models-per-day",
+                "limit exceeded",
+            ))
+        )
+        if not (is_daily_limit and gemini_client):
+            raise
+        try:
+            logger.info("OpenRouter daily free quota reached; trying configured Gemini vision fallback")
+            response = await gemini_client.chat.completions.create(
+                model=GEMINI_IMAGE_MODEL,
+                messages=messages,
+                max_tokens=1000,
+            )
+        except OpenAIError as fallback_exc:
+            logger.warning(
+                "Gemini vision fallback failed: %s status=%s code=%s model=%s",
+                type(fallback_exc).__name__,
+                getattr(fallback_exc, "status_code", None),
+                getattr(fallback_exc, "code", None),
+                GEMINI_IMAGE_MODEL,
+            )
+            raise VisionFallbackError(
+                "حصة OpenRouter المجانية انتهت، وحاولت المزود الاحتياطي Gemini لكنه لم ينجح. "
+                "راجع إعداد GEMINI_API_KEY وسجل Railway؛ لم يتم استخدام أي خدمة مدفوعة عمدًا."
+            ) from fallback_exc
     answer = response.choices[0].message.content if response.choices else None
     if not isinstance(answer, str) or not answer.strip():
         return "مش قادر أقرأ الصورة حاليًا. جرّب تاني أو راجع إعداد IMAGE_MODEL."
@@ -206,6 +254,8 @@ async def _send_analysis(
         if context:
             context.user_data["_cart3r_last_vision_analysis"] = answer
         await status.edit_text(answer[:4000])
+    except VisionFallbackError as exc:
+        await status.edit_text(str(exc))
     except OpenAIError as exc:
         await status.edit_text(_vision_provider_error_message(exc))
     except Exception:
@@ -288,6 +338,8 @@ async def image_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await status.delete()
         else:
             await status.edit_text("الاختيار ده مش معروف.")
+    except VisionFallbackError as exc:
+        await status.edit_text(str(exc))
     except OpenAIError as exc:
         await status.edit_text(_vision_provider_error_message(exc))
     except Exception:
