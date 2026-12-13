@@ -2,3 +2,4 @@
 python-telegram-bot==22.5
 openai==2.8.1
 yt-dlp>=2025.1.15
+cryptography>=44.0.0,<47.0.0
