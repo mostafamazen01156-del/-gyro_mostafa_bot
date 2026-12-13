@@ -28,6 +28,8 @@ from database import (
     register_user,
     save_message,
 )
+from utility_tools import json_command, base64_command, uuid_command, hash_command, timestamp_command
+
 from admin import (
     admin_command,
     ban_command,
@@ -83,8 +85,13 @@ MENU_PANELS = {
     "tools": (
         "🧰 DEVELOPER TOOLS\n\n"
         "توليد الأكواد • تحليل الأخطاء • تصميم الواجهات • تخطيط الملفات "
-        "• مراجعة الأداء • تصميم API.\n\n"
-        "بعض الأدوات هنا مساعدة نصية من محرك الذكاء الاصطناعي وليست برامج تنفيذ مستقلة."
+        "• مراجعة الأداء • تصميم API.\n"
+        "/json — تنسيق والتحقق من JSON\n"
+        "/b64 encode|decode TEXT — تحويل Base64\n"
+        "/uuid — إنشاء UUID\n"
+        "/hash TEXT — بصمة SHA-256\n"
+        "/timestamp UNIX — تحويل Unix timestamp.\n\n"
+        "الأدوات النصية تعمل محليًا بدون إرسال مدخلاتها لمزود الذكاء الاصطناعي."
     ),
     "security": (
         "🛡 SECURITY CENTER\n\n"
@@ -97,7 +104,8 @@ MENU_PANELS = {
         "/start — البداية\n/help — المساعدة\n/menu — القائمة\n"
         "/code — كتابة كود\n/debug — تصحيح خطأ\n/explain — شرح\n"
         "/optimize — تحسين\n/review — مراجعة\n/build — تخطيط وبناء\n"
-        "/status — حالة البوت\n/reset — مسح ذاكرتك\n/tiktok — تحميل فيديو تيك توك"
+        "/status — حالة البوت\n/reset — مسح ذاكرتك\n/tiktok — تحميل فيديو تيك توك\n"
+        "/json /b64 /uuid /hash /timestamp — أدوات مساعدة محلية"
     ),
     "settings": (
         "⚙️ SETTINGS\n\n"
@@ -196,6 +204,7 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "/start /help /menu /status /reset\n"
             "/code /debug /explain /optimize /review /build\n"
             "/tiktok LINK\n"
+            "/json /b64 /uuid /hash /timestamp\n"
             "/admin /stats /ban USER_ID /unban USER_ID (للمالك فقط)"
         )
 
@@ -425,6 +434,11 @@ def main():
     app.add_handler(CommandHandler("status", status_command))
     app.add_handler(CommandHandler("reset", reset))
     app.add_handler(CommandHandler("tiktok", tiktok_command))
+    app.add_handler(CommandHandler("json", json_command))
+    app.add_handler(CommandHandler("b64", base64_command))
+    app.add_handler(CommandHandler("uuid", uuid_command))
+    app.add_handler(CommandHandler("hash", hash_command))
+    app.add_handler(CommandHandler("timestamp", timestamp_command))
     app.add_handler(MessageHandler(filters.TEXT & filters.Regex(r"^https?://(?:www\.)?(?:tiktok\.com|vm\.tiktok\.com|vt\.tiktok\.com)/"), tiktok_link_message))
     for command in ("code", "debug", "explain", "optimize", "review", "build"):
         app.add_handler(CommandHandler(command, ai_shortcut))
