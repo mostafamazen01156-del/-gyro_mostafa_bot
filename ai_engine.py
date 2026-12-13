@@ -234,7 +234,6 @@ async def ask_ai(
             max_tokens=MAX_OUTPUT_TOKENS,
             stream=True,
             stream_options={"include_usage": True},
-            extra_body={"reasoning": {"effort": AI_REASONING_EFFORT}},
         )
 
         async for chunk in stream:
