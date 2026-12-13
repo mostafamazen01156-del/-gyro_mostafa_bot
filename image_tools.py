@@ -132,7 +132,7 @@ def image_keyboard() -> InlineKeyboardMarkup:
 async def _send_analysis(message, path: str, question: str | None = None):
     status = await message.reply_text("🔍 بفحص الصورة وبقرأ النصوص...")
     try:
-        answer = await analyze_image(path)
+        answer = await analyze_image(path, question)
         await status.edit_text(answer[:4000])
     except OpenAIError as exc:
         logger.warning("Image vision request failed: %s", type(exc).__name__)
