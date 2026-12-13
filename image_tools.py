@@ -1,0 +1,276 @@
+"""Image features for MOSTAFA AI.
+
+Vision analysis uses the existing OpenRouter credential. Image enhancement and PDF
+conversion run locally; no separate OpenAI key is required.
+"""
+import asyncio
+import base64
+import logging
+import mimetypes
+import os
+import tempfile
+import uuid
+from pathlib import Path
+
+from openai import AsyncOpenAI, OpenAIError
+from PIL import Image, ImageEnhance, ImageFilter, ImageOps
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram.ext import Application, CallbackQueryHandler, ContextTypes, MessageHandler, filters
+
+from config import OPENROUTER_API_KEY, AI_MODEL
+
+logger = logging.getLogger("MOSTAFA_AI.images")
+MAX_IMAGE_BYTES = 10 * 1024 * 1024
+IMAGE_MODEL = os.getenv("IMAGE_MODEL", AI_MODEL).strip() or AI_MODEL
+client = AsyncOpenAI(
+    api_key=OPENROUTER_API_KEY,
+    base_url="https://openrouter.ai/api/v1",
+    timeout=90,
+    max_retries=1,
+)
+IMAGE_DIR = Path(tempfile.gettempdir()) / "mostafa_ai_images"
+
+
+def _load_image(path: str) -> Image.Image:
+    image = Image.open(path)
+    image = ImageOps.exif_transpose(image)
+    image.load()
+    if image.width * image.height > 25_000_000:
+        raise ValueError("أبعاد الصورة كبيرة جدًا. ابعت صورة أصغر.")
+    return image
+
+
+def _save_upload(user_id: int, data: bytes, filename: str) -> str:
+    if len(data) > MAX_IMAGE_BYTES:
+        raise ValueError("حجم الصورة أكبر من 10 ميجابايت.")
+    IMAGE_DIR.mkdir(parents=True, exist_ok=True)
+    user_dir = IMAGE_DIR / str(user_id)
+    user_dir.mkdir(parents=True, exist_ok=True)
+    # Keep only the latest image for this user's current session.
+    for old in user_dir.glob("image_*"):
+        try:
+            old.unlink()
+        except OSError:
+            logger.warning("Could not remove an old temporary image")
+    try:
+        with Image.open(__import__("io").BytesIO(data)) as probe:
+            fmt = (probe.format or "").upper()
+            if fmt not in {"JPEG", "PNG", "WEBP"}:
+                raise ValueError("الصيغ المدعومة: JPG وPNG وWEBP فقط.")
+            probe.verify()
+    except ValueError:
+        raise
+    except Exception as exc:
+        raise ValueError("ملف الصورة تالف أو غير صالح.") from exc
+    suffix = {"JPEG": ".jpg", "PNG": ".png", "WEBP": ".webp"}[fmt]
+    path = user_dir / f"image_{uuid.uuid4().hex}{suffix}"
+    path.write_bytes(data)
+    return str(path)
+
+
+def _mime_for(path: str) -> str:
+    return mimetypes.guess_type(path)[0] or "image/jpeg"
+
+
+async def analyze_image(path: str, question: str | None = None) -> str:
+    image_data = Path(path).read_bytes()
+    encoded = base64.b64encode(image_data).decode("ascii")
+    prompt = question or (
+        "حلل الصورة بالعربية المصرية. صف محتواها بوضوح، واقرأ النصوص الظاهرة "
+        "كما هي قدر الإمكان، مع فصل النص المستخرج عن وصف الصورة. لا تخمّن "
+        "تفاصيل غير واضحة، واذكر لو جزء من النص غير مقروء."
+    )
+    response = await client.chat.completions.create(
+        model=IMAGE_MODEL,
+        messages=[{
+            "role": "user",
+            "content": [
+                {"type": "text", "text": prompt},
+                {"type": "image_url", "image_url": {
+                    "url": f"data:{_mime_for(path)};base64,{encoded}"
+                }},
+            ],
+        }],
+        max_tokens=1000,
+    )
+    answer = response.choices[0].message.content if response.choices else None
+    if not isinstance(answer, str) or not answer.strip():
+        return "مش قادر أقرأ الصورة حاليًا. جرّب تاني أو راجع إعداد IMAGE_MODEL."
+    return answer.strip()
+
+
+def enhance_image_sync(path: str) -> str:
+    """Gentle, non-generative enhancement; does not synthesize facial details."""
+    image = _load_image(path).convert("RGB")
+    image = ImageEnhance.Color(image).enhance(1.03)
+    image = ImageEnhance.Contrast(image).enhance(1.07)
+    image = ImageEnhance.Brightness(image).enhance(1.03)
+    image = image.filter(ImageFilter.MedianFilter(size=3))
+    image = image.filter(ImageFilter.UnsharpMask(radius=1.2, percent=115, threshold=3))
+    output = Path(path).with_name(Path(path).stem + "_enhanced.jpg")
+    image.save(output, "JPEG", quality=94, optimize=True)
+    return str(output)
+
+
+def image_to_pdf_sync(path: str) -> str:
+    image = _load_image(path).convert("RGB")
+    output = Path(path).with_name(Path(path).stem + ".pdf")
+    image.save(output, "PDF", resolution=200.0)
+    return str(output)
+
+
+def image_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([
+        [
+            InlineKeyboardButton("✨ تقوية الصورة", callback_data="image:enhance"),
+            InlineKeyboardButton("📄 تحويل PDF", callback_data="image:pdf"),
+        ],
+        [InlineKeyboardButton("🔍 قراءة الصورة بالتفصيل", callback_data="image:read")],
+    ])
+
+
+async def _send_analysis(message, path: str):
+    status = await message.reply_text("🔍 بفحص الصورة وبقرأ النصوص...")
+    try:
+        answer = await analyze_image(path)
+        await status.edit_text(answer[:4000])
+    except OpenAIError as exc:
+        logger.warning("Image vision request failed: %s", type(exc).__name__)
+        await status.edit_text(
+            "تعذر تحليل الصورة من مزود الذكاء الاصطناعي حاليًا. "
+            "قد يكون IMAGE_MODEL المجاني لا يدعم الصور أو وصل لحد الاستخدام. "
+            "جرّب لاحقًا أو اضبط IMAGE_MODEL على نموذج يدعم الرؤية في OpenRouter."
+        )
+    except Exception:
+        logger.exception("Image analysis failed")
+        await status.edit_text("حصل خطأ أثناء قراءة الصورة. جرّب صورة تانية.")
+
+
+async def handle_image(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    message = update.effective_message
+    user = update.effective_user
+    if not message or not user:
+        return
+    telegram_file = None
+    filename = "upload"
+    if message.photo:
+        telegram_file = await message.photo[-1].get_file()
+        filename = "photo.jpg"
+    elif message.document and (message.document.mime_type or "").startswith("image/"):
+        telegram_file = await message.document.get_file()
+        filename = message.document.file_name or "upload"
+    if telegram_file is None:
+        return
+    status = await message.reply_text("📥 استلمت الصورة، جاري تجهيزها...")
+    try:
+        payload = await telegram_file.download_as_bytearray()
+        path = _save_upload(user.id, bytes(payload), filename)
+        context.user_data["last_image"] = path
+        await status.edit_text(
+            "✅ الصورة جاهزة يا boss man. أقدر أوصفها وأقرأ النصوص، "
+            "وأقويها أو أحولها PDF من الأزرار دي.",
+            reply_markup=image_keyboard(),
+        )
+        if message.caption and message.caption.strip():
+            await _send_analysis(message, path)
+    except ValueError as exc:
+        await status.edit_text(str(exc))
+    except Exception:
+        logger.exception("Image upload failed")
+        await status.edit_text("تعذر تجهيز الصورة. تأكد إنها صورة سليمة وحاول تاني.")
+
+
+async def image_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    if not query:
+        return
+    await query.answer()
+    path = context.user_data.get("last_image")
+    if not path or not Path(path).is_file():
+        await query.message.reply_text("ابعت الصورة من جديد الأول.")
+        return
+    action = (query.data or "").split(":", 1)[-1]
+    status = await query.message.reply_text("⏳ جاري التنفيذ...")
+    try:
+        if action == "read":
+            answer = await analyze_image(path)
+            await status.edit_text(answer[:4000])
+        elif action == "enhance":
+            output = await asyncio.to_thread(enhance_image_sync, path)
+            with open(output, "rb") as photo:
+                await query.message.reply_photo(
+                    photo=photo,
+                    caption="✨ تم تحسين الإضاءة والتباين والحدة بفلترة محلية. "
+                    "النتيجة ليست تعديلًا توليديًا، وقد تختلف حسب الصورة.",
+                )
+            await status.delete()
+        elif action == "pdf":
+            output = await asyncio.to_thread(image_to_pdf_sync, path)
+            with open(output, "rb") as document:
+                await query.message.reply_document(
+                    document=document,
+                    filename=Path(output).name,
+                    caption="📄 ملف PDF جاهز.",
+                )
+            await status.delete()
+        else:
+            await status.edit_text("الاختيار ده مش معروف.")
+    except OpenAIError as exc:
+        logger.warning("Image action provider error: %s", type(exc).__name__)
+        await status.edit_text(
+            "تحليل الصور غير متاح من النموذج الحالي. راجع إعداد IMAGE_MODEL "
+            "واختر نموذج رؤية متاحًا على OpenRouter."
+        )
+    except Exception:
+        logger.exception("Image action failed")
+        await status.edit_text("حصل خطأ أثناء تنفيذ العملية. جرّب تاني.")
+
+
+async def try_handle_image_text(update: Update, context: ContextTypes.DEFAULT_TYPE, text: str) -> bool:
+    """Handle image-specific follow-up text; return False for ordinary chat."""
+    path = context.user_data.get("last_image")
+    if not path or not Path(path).is_file():
+        return False
+    normalized = text.casefold()
+    pdf_terms = ("pdf", "بي دي اف", "حولها ملف", "حوّلها ملف", "حول الصورة لملف")
+    enhance_terms = ("قوي الصورة", "قوّي الصورة", "تقوية الصورة", "حسن الصورة",
+                    "حسّن الصورة", "وضح الصورة", "زود الوضوح", "enhance", "تحسين الصورة")
+    read_terms = ("اقرأ الصورة", "اقرا الصورة", "حلل الصورة", "حلّل الصورة",
+                  "استخرج النص", "ترجم النص اللي في الصورة", "ترجم الصورة")
+    if any(term in normalized for term in pdf_terms):
+        output = await asyncio.to_thread(image_to_pdf_sync, path)
+        with open(output, "rb") as document:
+            await update.effective_message.reply_document(
+                document=document, filename=Path(output).name, caption="📄 ملف PDF جاهز."
+            )
+        return True
+    if any(term in normalized for term in enhance_terms):
+        output = await asyncio.to_thread(enhance_image_sync, path)
+        with open(output, "rb") as photo:
+            await update.effective_message.reply_photo(
+                photo=photo, caption="✨ تم تحسين الصورة محليًا دون توليد ملامح جديدة."
+            )
+        return True
+    if any(term in normalized for term in read_terms):
+        await _send_analysis(update.effective_message, path)
+        return True
+    # Generative object removal/background replacement is intentionally not faked.
+    edit_terms = ("امسح", "احذف", "شيل الشخص", "غير الخلفية", "بدل الخلفية",
+                  "remove ", "erase ", "change background")
+    if any(term in normalized for term in edit_terms):
+        await update.effective_message.reply_text(
+            "أقدر حاليًا أقرأ الصورة وأحسنها محليًا وأحولها PDF. "
+            "إزالة الأشخاص أو تغيير الخلفية بتعديل توليدي غير مفعّل في النسخة دي، "
+            "ومش هادّعي إني نفذته."
+        )
+        return True
+    return False
+
+
+def register_image_handlers(application: Application):
+    application.add_handler(
+        MessageHandler(filters.PHOTO | filters.Document.IMAGE, handle_image)
+    )
+    application.add_handler(
+        CallbackQueryHandler(image_callback, pattern=r"^image:")
+    )
