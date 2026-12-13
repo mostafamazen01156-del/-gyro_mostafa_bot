@@ -105,6 +105,11 @@ async def handle_image_request(message, user_id: int, image_bytes: bytes, prompt
                     "حذف الأشخاص أو تغيير محتوى الصورة، ومش هقدّم تحليل على إنه تعديل."
                 )
                 await message.reply_text(answer)
+            _IMAGE_SUMMARY[user_id] = (
+                "الصورة السابقة كانت محل طلب تعديل: " + prompt
+                + ". نتيجة التعديل: " + answer,
+                time.monotonic(),
+            )
             save_message(user_id, "user", f"[طلب متعلق بالصورة] {prompt}")
             save_message(user_id, "assistant", answer)
             return
