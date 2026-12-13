@@ -42,9 +42,9 @@ Set these variables in your hosting service:
 BOT_TOKEN=your_telegram_bot_token
 OPENROUTER_API_KEY=your_openrouter_api_key
 ADMIN_IDS=your_telegram_user_id
-AI_MODEL=anthropic/claude-fable-5.2
-AI_CODE_MODEL=anthropic/claude-fable-5.2
-AI_REASONING_EFFORT=max
+AI_MODEL=openrouter/free
+AI_CODE_MODEL=openrouter/free
+AI_REASONING_EFFORT=high
 DATABASE_PATH=mostafa_ai.db
 MAX_HISTORY_MESSAGES=20
 MAX_OUTPUT_TOKENS=8000
@@ -54,19 +54,9 @@ Separate multiple administrator IDs with commas. Never publish real API keys or 
 
 ### Model selection
 
-The default configuration uses Anthropic Claude Fable 5.2 for both general and coding requests, with maximum supported reasoning effort. The model is available through OpenRouter.
+The default configuration uses OpenRouter's free-model router for both general and coding requests. This is a best-effort free routing option, not a guarantee of uninterrupted availability or identical model quality. Hosting environment variables override these defaults. Remove any old paid AI_MODEL or AI_CODE_MODEL overrides from your hosting settings if you want the repository defaults to take effect.
 
-For a more cost-efficient adaptive setup, you can instead set:
-
-```env
-AI_MODEL=openrouter/auto
-AI_CODE_MODEL=openrouter/auto-code
-AI_REASONING_EFFORT=high
-```
-
-The OpenRouter routers select models dynamically. The Auto Code router is specialized for coding tasks.
-
-**API billing is separate from ChatGPT Plus.** Claude Fable 5.2 is a premium model and can be expensive: check the current OpenRouter model page and your account's usage before sending large requests. API calls are billed by token usage; a ChatGPT Plus subscription does not include OpenRouter API credits.
+OpenRouter may report usage and cost per request. Check the OpenRouter dashboard for the authoritative billing total. A free router can still have availability limits, and a Telegram bot's API usage is separate from a ChatGPT subscription.
 
 ## Installation
 
@@ -118,3 +108,10 @@ python bot.py
 MOSTAFA AI
 
 Version: 1.4.0
+
+
+## Operational statistics
+
+The owner-only `/stats` dashboard reports registered users, banned users, saved messages, AI request success/failure counts, success rate, average latency, model usage, token counts, and provider-reported costs. Request telemetry stores operational metadata only; it does not store prompts or generated answers. Cost fields may remain zero when the upstream provider does not return cost metadata, so OpenRouter's dashboard remains authoritative.
+
+The AI prompt explicitly supports benign cybersecurity learning and authorized lab practice. It still does not provide credential theft or unauthorized access instructions. No prompt can guarantee that every third-party model response will be perfect; model behavior and availability vary by provider.
