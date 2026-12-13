@@ -1,5 +1,6 @@
 
 import logging
+import time
 
 from openai import AsyncOpenAI, OpenAIError
 
@@ -78,6 +79,7 @@ async def ask_ai(question: str, history=None) -> str:
     })
 
     try:
+        started_at = time.perf_counter()
         response = await client.chat.completions.create(
             model=AI_MODEL,
             messages=messages,
@@ -88,6 +90,12 @@ async def ask_ai(question: str, history=None) -> str:
         if not response.choices:
             return "لم يصلني رد من محرك الذكاء الاصطناعي. حاول مرة أخرى."
 
+        elapsed = time.perf_counter() - started_at
+        logger.info(
+            "AI request completed in %.2f seconds using model %s",
+            elapsed,
+            getattr(response, "model", "unknown"),
+        )
         answer = response.choices[0].message.content
 
         if not isinstance(answer, str) or not answer.strip():
