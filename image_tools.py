@@ -21,7 +21,12 @@ from config import OPENROUTER_API_KEY, AI_MODEL
 
 logger = logging.getLogger("MOSTAFA_AI.images")
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
-IMAGE_MODEL = os.getenv("IMAGE_MODEL", AI_MODEL).strip() or AI_MODEL
+# Prefer a dedicated vision model; the general chat router may return a text-only model.
+IMAGE_MODEL = (
+    os.getenv("IMAGE_MODEL", "").strip()
+    or os.getenv("AI_VISION_MODEL", "").strip()
+    or "nvidia/nemotron-3.5-super-vl:free"
+)
 client = AsyncOpenAI(
     api_key=OPENROUTER_API_KEY,
     base_url="https://openrouter.ai/api/v1",
@@ -95,10 +100,14 @@ def _build_vision_prompt(question: str | None = None, previous_analysis: str | N
     return prompt
 
 
-async def analyze_image(path: str, question: str | None = None) -> str:
+async def analyze_image(
+    path: str,
+    question: str | None = None,
+    previous_analysis: str | None = None,
+) -> str:
     image_data = Path(path).read_bytes()
     encoded = base64.b64encode(image_data).decode("ascii")
-    prompt = _build_vision_prompt(question)
+    prompt = _build_vision_prompt(question, previous_analysis)
     response = await client.chat.completions.create(
         model=IMAGE_MODEL,
         messages=[{
@@ -157,8 +166,7 @@ async def _send_analysis(
     status = await message.reply_text("🔍 بفحص الصورة وبقرأ النصوص...")
     try:
         previous = context.user_data.get("_cart3r_last_vision_analysis") if context else None
-        prompt = _build_vision_prompt(question, previous)
-        answer = await analyze_image(path, prompt)
+        answer = await analyze_image(path, question, previous)
         if context:
             context.user_data["_cart3r_last_vision_analysis"] = answer
         await status.edit_text(answer[:4000])
@@ -225,9 +233,7 @@ async def image_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if action == "read":
             answer = await analyze_image(
                 path,
-                _build_vision_prompt(
-                    previous_analysis=context.user_data.get("_cart3r_last_vision_analysis")
-                ),
+                previous_analysis=context.user_data.get("_cart3r_last_vision_analysis"),
             )
             context.user_data["_cart3r_last_vision_analysis"] = answer
             await status.edit_text(answer[:4000])
