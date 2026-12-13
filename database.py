@@ -47,6 +47,23 @@ def init_db():
                 banned_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS request_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER,
+                model TEXT NOT NULL,
+                latency_seconds REAL NOT NULL DEFAULT 0,
+                success INTEGER NOT NULL DEFAULT 1,
+                prompt_tokens INTEGER NOT NULL DEFAULT 0,
+                completion_tokens INTEGER NOT NULL DEFAULT 0,
+                total_tokens INTEGER NOT NULL DEFAULT 0,
+                cost REAL NOT NULL DEFAULT 0,
+                error_type TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_request_logs_created ON request_logs(created_at)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_request_logs_user ON request_logs(user_id)")
 
 
 def register_user(user_id: int):
@@ -130,3 +147,80 @@ def get_message_count():
     with get_connection() as conn:
         result = conn.execute("SELECT COUNT(*) AS total FROM messages").fetchone()
     return result["total"]
+
+
+
+def record_ai_request(
+    user_id: int | None,
+    model: str,
+    latency_seconds: float,
+    success: bool,
+    prompt_tokens: int = 0,
+    completion_tokens: int = 0,
+    total_tokens: int = 0,
+    cost: float = 0.0,
+    error_type: str | None = None,
+):
+    """Persist operational metrics without storing prompts, answers, or secrets."""
+    with get_connection() as conn:
+        conn.execute("""
+            INSERT INTO request_logs (
+                user_id, model, latency_seconds, success,
+                prompt_tokens, completion_tokens, total_tokens, cost, error_type
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            user_id, str(model or "unknown")[:200],
+            max(0.0, float(latency_seconds)), int(bool(success)),
+            max(0, int(prompt_tokens)), max(0, int(completion_tokens)),
+            max(0, int(total_tokens)), max(0.0, float(cost)),
+            str(error_type)[:200] if error_type else None,
+        ))
+
+
+def get_stats_snapshot():
+    with get_connection() as conn:
+        users = conn.execute("SELECT COUNT(*) AS n FROM users").fetchone()["n"]
+        banned = conn.execute("SELECT COUNT(*) AS n FROM banned_users").fetchone()["n"]
+        messages = conn.execute("SELECT COUNT(*) AS n FROM messages").fetchone()["n"]
+        totals = conn.execute("""
+            SELECT COUNT(*) AS requests,
+                   COALESCE(SUM(success), 0) AS successful,
+                   COALESCE(SUM(CASE WHEN success = 0 THEN 1 ELSE 0 END), 0) AS failed,
+                   COALESCE(SUM(prompt_tokens), 0) AS prompt_tokens,
+                   COALESCE(SUM(completion_tokens), 0) AS completion_tokens,
+                   COALESCE(SUM(total_tokens), 0) AS total_tokens,
+                   COALESCE(SUM(cost), 0) AS cost,
+                   COALESCE(AVG(latency_seconds), 0) AS avg_latency
+            FROM request_logs
+        """).fetchone()
+        day = conn.execute("""
+            SELECT COUNT(*) AS requests,
+                   COALESCE(SUM(total_tokens), 0) AS tokens,
+                   COALESCE(SUM(cost), 0) AS cost
+            FROM request_logs
+            WHERE created_at >= datetime('now', '-1 day')
+        """).fetchone()
+        models = conn.execute("""
+            SELECT model, COUNT(*) AS requests,
+                   COALESCE(SUM(total_tokens), 0) AS tokens
+            FROM request_logs
+            GROUP BY model ORDER BY requests DESC LIMIT 5
+        """).fetchall()
+        recent_errors = conn.execute("""
+            SELECT error_type, COUNT(*) AS n
+            FROM request_logs
+            WHERE success = 0 AND created_at >= datetime('now', '-1 day')
+            GROUP BY error_type ORDER BY n DESC LIMIT 5
+        """).fetchall()
+    return {
+        "users": users, "banned": banned, "messages": messages,
+        "requests": totals["requests"], "successful": totals["successful"],
+        "failed": totals["failed"], "prompt_tokens": totals["prompt_tokens"],
+        "completion_tokens": totals["completion_tokens"],
+        "total_tokens": totals["total_tokens"], "cost": totals["cost"],
+        "avg_latency": totals["avg_latency"],
+        "day_requests": day["requests"], "day_tokens": day["tokens"],
+        "day_cost": day["cost"],
+        "models": [dict(row) for row in models],
+        "recent_errors": [dict(row) for row in recent_errors],
+    }
