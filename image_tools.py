@@ -8,7 +8,7 @@ import sqlite3
 from contextlib import closing
 
 import requests
-from PIL import Image, ImageOps
+from PIL import Image, ImageEnhance, ImageFilter, ImageOps
 
 logger = logging.getLogger("MOSTAFA_AI.images")
 
@@ -257,6 +257,68 @@ def analyze_image(
 
 async def analyze_image_async(image_bytes: bytes, prompt: str = "صِف الصورة بالتفصيل وحل أي محتوى موجود فيها"):
     return await asyncio.to_thread(analyze_image, image_bytes, prompt)
+
+
+# Local edits are deliberately limited to deterministic Pillow operations.
+# They run on the bot host and do not require a paid image-generation API.
+IMAGE_EDIT_HINTS = (
+    "عدل الصورة", "عدّل الصورة", "تعديل الصورة", "ظبط الصورة", "حسن الصورة",
+    "حسّن الصورة", "امسح", "احذف", "شيل", "إزالة", "ازالة", "غير الخلفية",
+    "غيّر الخلفية", "بدل الخلفية", "استبدل الخلفية", "لف الصورة", "دوّر الصورة",
+    "دور الصورة", "اقلب الصورة", "اعكس الصورة", "ابيض واسود", "أبيض وأسود",
+    "اسود وابيض", "زود الاضاءة", "زود الإضاءة", "افتح الصورة", "غمق الصورة",
+    "زود الوضوح", "وضح الصورة", " sharpen", "rotate", "flip", "grayscale",
+    "black and white", "brightness", "contrast", "remove", "erase", "delete",
+    "change the background", "edit the image", "enhance the image",
+)
+
+
+def is_image_edit_request(prompt: str) -> bool:
+    text = (prompt or "").casefold()
+    # Clear analysis/read requests must continue to the vision model.
+    analysis_hints = ("حلل الصورة", "حللها", "اوصف الصورة", "صف الصورة", "اقرأ", "اقرا",
+                      "اشرح الصورة", "describe the image", "analyze the image", "read the text")
+    if any(hint in text for hint in analysis_hints):
+        return False
+    return any(hint in text for hint in IMAGE_EDIT_HINTS)
+
+
+def edit_image_local(image_bytes: bytes, prompt: str):
+    text = (prompt or "").casefold()
+    try:
+        with Image.open(io.BytesIO(image_bytes)) as source:
+            img = ImageOps.exif_transpose(source).convert("RGB")
+
+            if any(x in text for x in ("ابيض واسود", "أبيض وأسود", "اسود وابيض", "black and white", "grayscale")):
+                img = ImageOps.grayscale(img).convert("RGB")
+            elif any(x in text for x in ("لف الصورة", "دوّر الصورة", "دور الصورة", "rotate")):
+                angle = 180 if any(x in text for x in ("180", "نص لفة", "نصف لفة")) else 270
+                img = img.rotate(angle, expand=True)
+            elif any(x in text for x in ("اقلب الصورة", "اعكس الصورة", "flip")):
+                img = ImageOps.mirror(img)
+            elif any(x in text for x in ("زود الاضاءة", "زود الإضاءة", "افتح الصورة", "brightness")):
+                img = ImageEnhance.Brightness(img).enhance(1.25)
+            elif any(x in text for x in ("غمق الصورة", "قلل الاضاءة", "قلل الإضاءة", "darken")):
+                img = ImageEnhance.Brightness(img).enhance(0.8)
+            elif any(x in text for x in ("زود التباين", "contrast")):
+                img = ImageEnhance.Contrast(img).enhance(1.25)
+            elif any(x in text for x in ("زود الوضوح", "وضح الصورة", " sharpen", "sharpen")):
+                img = img.filter(ImageFilter.UnsharpMask(radius=2, percent=140, threshold=3))
+            else:
+                return None
+
+            output = io.BytesIO()
+            img.save(output, format="JPEG", quality=92, optimize=True)
+            output.seek(0)
+            output.name = "mostafa_ai_edited.jpg"
+            return output
+    except Exception:
+        logger.exception("Local image edit failed")
+        return None
+
+
+async def edit_image_local_async(image_bytes: bytes, prompt: str):
+    return await asyncio.to_thread(edit_image_local, image_bytes, prompt)
 
 
 init_cache()
