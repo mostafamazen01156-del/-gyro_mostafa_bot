@@ -305,6 +305,54 @@ async def ask_ai(
 
         partial = "".join(answer_parts).strip()
         elapsed = time.perf_counter() - started_at
+
+        # OpenRouter can occasionally return an empty upstream response while
+        # streaming. Retry once without streaming so another provider route can
+        # complete the request; do not retry if partial text was already sent.
+        if not partial and "empty response" in str(exc).lower():
+            try:
+                logger.warning(
+                    "OpenRouter returned an empty streaming response; retrying non-streaming: model=%s",
+                    model,
+                )
+                fallback = await client.chat.completions.create(
+                    model=model,
+                    messages=messages,
+                    max_tokens=MAX_OUTPUT_TOKENS,
+                    stream=False,
+                )
+                fallback_answer = (
+                    getattr(fallback.choices[0].message, "content", None)
+                    if fallback.choices else None
+                )
+                if isinstance(fallback_answer, str) and fallback_answer.strip():
+                    fallback_usage = getattr(fallback, "usage", None)
+                    def fallback_usage_value(name: str) -> int:
+                        value = getattr(fallback_usage, name, 0) if fallback_usage is not None else 0
+                        try:
+                            return max(0, int(value or 0))
+                        except (TypeError, ValueError):
+                            return 0
+
+                    prompt_tokens = fallback_usage_value("prompt_tokens")
+                    completion_tokens = fallback_usage_value("completion_tokens")
+                    total_tokens = fallback_usage_value("total_tokens") or (prompt_tokens + completion_tokens)
+                    _record_metrics(
+                        user_id,
+                        getattr(fallback, "model", None) or model,
+                        time.perf_counter() - started_at,
+                        True,
+                        prompt_tokens,
+                        completion_tokens,
+                        total_tokens,
+                        0.0,
+                        None,
+                    )
+                    logger.info("OpenRouter non-streaming retry succeeded: model=%s", getattr(fallback, "model", None) or model)
+                    return fallback_answer.strip()
+            except Exception:
+                logger.exception("OpenRouter non-streaming retry failed: requested_model=%s", model)
+
         _record_metrics(user_id, model, elapsed, False, error_type=f"OpenAIError:{getattr(exc, 'status_code', 'unknown')}")
         if partial:
             return partial + "\n\n⚠️ انقطع الاتصال قبل اكتمال الرد."
