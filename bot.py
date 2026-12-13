@@ -96,7 +96,7 @@ MENU_PANELS = {
         "/start — البداية\n/help — المساعدة\n/menu — القائمة\n"
         "/code — كتابة كود\n/debug — تصحيح خطأ\n/explain — شرح\n"
         "/optimize — تحسين\n/review — مراجعة\n/build — تخطيط وبناء\n"
-        "/status — حالة البوت\n/reset — مسح ذاكرتك"
+        "/status — حالة البوت\n/reset — مسح ذاكرتك\n/tiktok — تحميل فيديو تيك توك"
     ),
     "settings": (
         "⚙️ SETTINGS\n\n"
@@ -108,7 +108,7 @@ MENU_PANELS = {
         "ℹ️ ABOUT\n\n"
         "MOSTAFA AI\n"
         "Persona: CART3R.JAILBREAK / Modark\n"
-        "الإصدار: 1.2.0\n"
+        "الإصدار: 1.3.0\n"
         "واجهة: Telegram"
     ),
 }
