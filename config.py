@@ -42,10 +42,9 @@ ADMIN_IDS = {
 
 DATABASE_PATH = os.getenv("DATABASE_PATH", "mostafa_ai.db")
 
-# OpenRouter adaptive routers select suitable models for each task.
-# These values can be overridden in the hosting environment.
-AI_MODEL = os.getenv("AI_MODEL", "anthropic/claude-fable-5.2").strip()
-AI_CODE_MODEL = os.getenv("AI_CODE_MODEL", "anthropic/claude-fable-5.2").strip()
+# Use OpenRouter's free model router by default. Hosting variables can override it.
+AI_MODEL = os.getenv("AI_MODEL", "openrouter/free").strip()
+AI_CODE_MODEL = os.getenv("AI_CODE_MODEL", "openrouter/free").strip()
 AI_REASONING_EFFORT = os.getenv("AI_REASONING_EFFORT", "max").strip().lower()
 if AI_REASONING_EFFORT not in {"low", "medium", "high", "max"}:
     raise RuntimeError("AI_REASONING_EFFORT must be low, medium, high, or max.")
