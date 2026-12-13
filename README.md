@@ -52,6 +52,21 @@ MAX_OUTPUT_TOKENS=8000
 
 Separate multiple administrator IDs with commas. Never publish real API keys or bot tokens.
 
+### Specialist model routing
+
+The AI engine automatically selects a task profile for coding, security, research,
+reasoning, Arabic-language, and general requests. Existing `AI_MODEL` and
+`AI_CODE_MODEL` remain the defaults, so current deployments keep working unchanged.
+
+Optional specialist model variables can override the general model for selected tasks:
+`AI_SECURITY_MODEL`, `AI_RESEARCH_MODEL`, `AI_REASONING_MODEL`, and
+`AI_ARABIC_MODEL`. Leave them unset to use the existing general model. These are
+model identifiers, not API keys.
+
+This routing selects a model only; it does not itself provide live web search,
+independent multi-agent execution, image/audio/document processing, or sandboxed
+code execution. Those capabilities require separate implementations and tests.
+
 ### Model selection
 
 The default configuration uses OpenRouter's free-model router for both general and coding requests. This is a best-effort free routing option, not a guarantee of uninterrupted availability or identical model quality. Hosting environment variables override these defaults. Remove any old paid AI_MODEL or AI_CODE_MODEL overrides from your hosting settings if you want the repository defaults to take effect.
