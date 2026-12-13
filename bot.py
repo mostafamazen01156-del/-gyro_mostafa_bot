@@ -19,6 +19,7 @@ from telegram.ext import (
 
 from config import BOT_TOKEN, MAX_MESSAGE_LENGTH
 from ai_engine import ask_ai
+from image_tools import analyze_image_async
 from tiktok_downloader import download_tiktok_video
 from database import (
     clear_history,
@@ -198,6 +199,7 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "📚 أوامر MOSTAFA AI:\n"
             "/start /help /menu /status /reset\n"
             "/code /debug /explain /optimize /review /build\n"
+            "أرسل صورة لتحليلها وقراءة النص الموجود فيها.\n"
             "/tiktok LINK\n"
             "/admin /stats /ban USER_ID /unban USER_ID (للمالك فقط)"
         )
@@ -324,6 +326,41 @@ async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await process_ai_message(update, context, text)
 
 
+
+async def image_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    message = update.effective_message
+    if not message:
+        return
+
+    if message.photo:
+        telegram_file = await context.bot.get_file(message.photo[-1].file_id)
+    elif message.document and (message.document.mime_type or "").startswith("image/"):
+        if message.document.file_size and message.document.file_size > 20 * 1024 * 1024:
+            await message.reply_text("حجم الصورة كبير جداً. ابعت صورة أقل من 20 ميجابايت.")
+            return
+        telegram_file = await context.bot.get_file(message.document.file_id)
+    else:
+        return
+
+    status = await message.reply_text("🖼️ استلمت الصورة. جاري تحليلها...")
+    try:
+        image_bytes = bytes(await telegram_file.download_as_bytearray())
+        prompt = (message.caption or "").strip()
+        if not prompt:
+            prompt = "صِف الصورة بالتفصيل، واقرأ النصوص الموجودة فيها واشرح محتواها."
+        result = await analyze_image_async(image_bytes, prompt)
+        if not result:
+            result = "لم أتمكن من تحليل الصورة. حاول مرة أخرى."
+        chunks = [result[i:i + 3900] for i in range(0, len(result), 3900)]
+        await status.edit_text(chunks[0])
+        for chunk in chunks[1:]:
+            await message.reply_text(chunk)
+    except Exception:
+        logger.exception("Image message processing failed")
+        await status.edit_text("حدث خطأ أثناء معالجة الصورة. راجع سجل الاستضافة وحاول مرة أخرى.")
+
+
+
 def is_tiktok_url(link: str) -> bool:
     try:
         parsed = urlparse(link.strip())
@@ -428,6 +465,7 @@ def main():
     app.add_handler(CommandHandler("status", status_command))
     app.add_handler(CommandHandler("reset", reset))
     app.add_handler(CommandHandler("tiktok", tiktok_command))
+    app.add_handler(MessageHandler(filters.PHOTO | filters.Document.IMAGE, image_message))
     app.add_handler(MessageHandler(filters.TEXT & filters.Regex(r"^https?://(?:www\.)?(?:tiktok\.com|vm\.tiktok\.com|vt\.tiktok\.com)/"), tiktok_link_message))
     for command in ("code", "debug", "explain", "optimize", "review", "build"):
         app.add_handler(CommandHandler(command, ai_shortcut))
