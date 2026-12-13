@@ -65,6 +65,9 @@ python bot.py
 
 - `/start` - Start the bot.
 - `/help` - Show available commands.
+- `/menu` - Open the interactive command center.
+- `/status` - Show basic application status.
+- `/code`, `/debug`, `/explain`, `/optimize`, `/review`, `/build` - Send a focused request to the AI assistant.
 - `/reset` - Clear your conversation history.
 - `/admin` - Show the owner command list.
 - `/stats` - Show bot statistics (owner only).
@@ -90,4 +93,4 @@ python bot.py
 
 MOSTAFA AI
 
-Version: 1.1.0
+Version: 1.2.0
