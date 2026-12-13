@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import time
 
 from telegram import Update
 from telegram.ext import (
@@ -132,17 +133,37 @@ async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
             typing_indicator(context, chat_obj.id, stop_typing)
         )
 
+        draft = None
         try:
             history = get_history(user.id)
-            answer = await ask_ai(question, history)
+            draft = await message.reply_text("🧠 بفكر في سؤالك...")
+            streamed_text = ""
+            last_edit = 0.0
+
+            async def show_streamed_text(delta: str):
+                nonlocal streamed_text, last_edit
+                streamed_text += delta
+                now = time.monotonic()
+                if now - last_edit >= 1.2 and len(streamed_text) <= 3900:
+                    try:
+                        await draft.edit_text(streamed_text + " ▌")
+                        last_edit = now
+                    except Exception:
+                        logger.debug("Telegram streaming edit skipped", exc_info=True)
+
+            answer = await ask_ai(question, history, on_delta=show_streamed_text)
             if not answer:
                 answer = "لم أتمكن من إنشاء رد. حاول مرة أخرى."
 
             save_message(user.id, "user", question)
             save_message(user.id, "assistant", answer)
 
-            for start_index in range(0, len(answer), 3900):
-                await message.reply_text(answer[start_index:start_index + 3900])
+            if len(answer) <= 3900:
+                await draft.edit_text(answer)
+            else:
+                await draft.edit_text(answer[:3900])
+                for start_index in range(3900, len(answer), 3900):
+                    await message.reply_text(answer[start_index:start_index + 3900])
 
         except Exception:
             logger.exception("Message processing failed")
