@@ -3,10 +3,11 @@ import logging
 import time
 from urllib.parse import urlparse
 
-from telegram import Update
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import (
     Application,
     ApplicationHandlerStop,
+    CallbackQueryHandler,
     CommandHandler,
     ContextTypes,
     MessageHandler,
@@ -37,8 +38,6 @@ logging.basicConfig(
 )
 logger = logging.getLogger("MOSTAFA_AI")
 
-# Keep each user's messages in order while allowing different users
-# to be processed concurrently.
 _user_locks = {}
 
 
@@ -50,13 +49,103 @@ def get_user_lock(user_id: int) -> asyncio.Lock:
     return lock
 
 
+def main_menu_keyboard():
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("📊 Dashboard", callback_data="menu:dashboard"),
+         InlineKeyboardButton("💻 Code Lab", callback_data="menu:code")],
+        [InlineKeyboardButton("🧰 Developer Tools", callback_data="menu:tools"),
+         InlineKeyboardButton("🛡 Security Center", callback_data="menu:security")],
+        [InlineKeyboardButton("📚 Commands", callback_data="menu:commands"),
+         InlineKeyboardButton("⚙️ Settings", callback_data="menu:settings")],
+        [InlineKeyboardButton("ℹ️ About", callback_data="menu:about")],
+    ])
+
+
+MENU_PANELS = {
+    "dashboard": (
+        "📊 MOSTAFA AI — Dashboard\n\n"
+        "الحالة: البوت يستقبل أوامر تيليجرام عند تشغيل الاستضافة.\n"
+        "المحرك: OpenRouter\n"
+        "الذاكرة: سجل محادثات لكل مستخدم عبر SQLite.\n\n"
+        "استخدم /status لمعرفة حالة التطبيق."
+    ),
+    "code": (
+        "💻 CODE LAB\n\n"
+        "يدعم المساعد كتابة ومراجعة وشرح أكواد Python وJavaScript وTypeScript "
+        "وHTML/CSS وC# وواجهات API وقواعد البيانات وUnity وAndroid.\n\n"
+        "استخدم /code ثم اكتب المطلوب، أو أرسل طلبك مباشرة."
+    ),
+    "tools": (
+        "🧰 DEVELOPER TOOLS\n\n"
+        "توليد الأكواد • تحليل الأخطاء • تصميم الواجهات • تخطيط الملفات "
+        "• مراجعة الأداء • تصميم API.\n\n"
+        "بعض الأدوات هنا مساعدة نصية من محرك الذكاء الاصطناعي وليست برامج تنفيذ مستقلة."
+    ),
+    "security": (
+        "🛡 SECURITY CENTER\n\n"
+        "مراجعة الكود الآمن • فحص الإعدادات والصلاحيات • التحقق من المدخلات "
+        "• تدقيق الاعتماديات • تحليل السجلات • تشخيص الشبكات المصرح بها.\n\n"
+        "يقتصر الاستخدام العملي على الأنظمة التي تملكها أو لديك إذن بفحصها."
+    ),
+    "commands": (
+        "📚 COMMAND DIRECTORY\n\n"
+        "/start — البداية\n/help — المساعدة\n/menu — القائمة\n"
+        "/code — كتابة كود\n/debug — تصحيح خطأ\n/explain — شرح\n"
+        "/optimize — تحسين\n/review — مراجعة\n/build — تخطيط وبناء\n"
+        "/status — حالة البوت\n/reset — مسح ذاكرتك"
+    ),
+    "settings": (
+        "⚙️ SETTINGS\n\n"
+        "اللغة الحالية: يتم تحديدها تلقائيًا من لغة رسالتك.\n"
+        "الذاكرة: تُحفظ المحادثات في قاعدة بيانات البوت.\n"
+        "استخدم /reset لمسح سجل محادثتك."
+    ),
+    "about": (
+        "ℹ️ ABOUT\n\n"
+        "MOSTAFA AI\n"
+        "Persona: CART3R.JAILBREAK / Modark\n"
+        "الإصدار: 1.2.0\n"
+        "واجهة: Telegram"
+    ),
+}
+
+
+async def menu_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    message = update.effective_message
+    if message:
+        await message.reply_text(
+            "🔴 MOSTAFA AI COMMAND CENTER\nاختار القسم اللي عايز تفتحه:",
+            reply_markup=main_menu_keyboard(),
+        )
+
+
+async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    if not query:
+        return
+    await query.answer()
+    section = (query.data or "").partition(":")[2]
+    if section not in MENU_PANELS:
+        await query.edit_message_text("القسم غير معروف.", reply_markup=main_menu_keyboard())
+        return
+    keyboard = InlineKeyboardMarkup([
+        [InlineKeyboardButton("⬅️ رجوع للقائمة", callback_data="menu:home")]
+    ])
+    if section == "home":
+        await query.edit_message_text(
+            "🔴 MOSTAFA AI COMMAND CENTER\nاختار القسم اللي عايز تفتحه:",
+            reply_markup=main_menu_keyboard(),
+        )
+        return
+    await query.edit_message_text(MENU_PANELS[section], reply_markup=keyboard)
+
+
 async def typing_indicator(context: ContextTypes.DEFAULT_TYPE, chat_id: int, stop_event: asyncio.Event):
     while not stop_event.is_set():
         try:
             await context.bot.send_chat_action(chat_id=chat_id, action="typing")
         except Exception:
             logger.warning("Could not send typing indicator", exc_info=True)
-
         try:
             await asyncio.wait_for(stop_event.wait(), timeout=4)
         except asyncio.TimeoutError:
@@ -68,9 +157,7 @@ async def user_guard(update: Update, context: ContextTypes.DEFAULT_TYPE):
     message = update.effective_message
     if not user or not message:
         return
-
     register_user(user.id)
-
     if not is_admin(user.id) and is_banned(user.id):
         await message.reply_text("⛔ حسابك محظور من استخدام هذا البوت.")
         raise ApplicationHandlerStop
@@ -81,10 +168,9 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if message:
         await message.reply_text(
             "🤖 أهلاً بك في MOSTAFA AI!\n\n"
-            "اسألني عن أي موضوع: علوم، طب، قانون، تاريخ، سياسة، برمجة، تقنية، أو أي حاجة تانية.\n"
-            "أرسل سؤالك للبدء.\n\n"
-            "/help - المساعدة\n"
-            "/reset - مسح الذاكرة"
+            "أنا CART3R.JAILBREAK — مساعدك في الأسئلة والبرمجة وأدوات المطورين.\n"
+            "ابعت سؤالك أو افتح /menu.\n\n"
+            "/help - المساعدة\n/reset - مسح الذاكرة"
         )
 
 
@@ -93,84 +179,60 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if message:
         await message.reply_text(
             "📚 أوامر MOSTAFA AI:\n"
-            "/start - البداية\n"
-            "/help - المساعدة\n"
-            "/reset - مسح الذاكرة\n"
-            "/tiktok LINK - فحص رابط فيديو تيك توك\n"
-            "/admin - لوحة المالك\n"
-            "/stats - الإحصائيات (للمالك فقط)\n"
-            "/ban USER_ID - حظر مستخدم (للمالك فقط)\n"
-            "/unban USER_ID - فك الحظر (للمالك فقط)"
+            "/start /help /menu /status /reset\n"
+            "/code /debug /explain /optimize /review /build\n"
+            "/tiktok LINK\n"
+            "/admin /stats /ban USER_ID /unban USER_ID (للمالك فقط)"
         )
 
 
-async def tiktok_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def status_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_message:
+        await update.effective_message.reply_text(
+            "✅ التطبيق شغال وبيعالج تحديثات تيليجرام حاليًا.\n"
+            "حالة مزود الذكاء الاصطناعي بتتأكد عند إرسال طلب فعلي."
+        )
+
+
+async def ai_shortcut(update: Update, context: ContextTypes.DEFAULT_TYPE):
     message = update.effective_message
-    if not message:
-        return
-
-    if not context.args:
-        await message.reply_text(
-            "🎬 ابعت رابط الفيديو بالشكل ده:\\n"
-            "/tiktok https://www.tiktok.com/@username/video/1234567890\\n\\n"
-            "الأمر بيفحص الرابط فقط، ومش بيشتري مشاهدات أو ينفّذ طلبات مدفوعة."
-        )
-        return
-
-    link = context.args[0].strip()
-    try:
-        parsed = urlparse(link)
-        hostname = (parsed.hostname or "").lower()
-        valid_host = hostname == "tiktok.com" or hostname.endswith(".tiktok.com")
-        valid_path = "/video/" in parsed.path or hostname in {"vm.tiktok.com", "vt.tiktok.com"}
-        if parsed.scheme not in {"http", "https"} or not valid_host or not valid_path:
-            raise ValueError("invalid TikTok URL")
-    except ValueError:
-        await message.reply_text("❌ الرابط مش ظاهر إنه رابط فيديو تيك توك صحيح. راجع الرابط وجرب تاني.")
-        return
-
-    await message.reply_text(
-        "✅ رابط تيك توك اتفحص شكليًا بنجاح.\\n\\n"
-        "ملاحظة: ده مش تأكيد إن الفيديو متاح أو إن عليه حملة ترويج. "
-        "للترويج المدفوع استخدم أداة Promote الرسمية داخل TikTok."
-    )
-
-
-async def reset(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
-    message = update.effective_message
-    if not user or not message:
+    if not message or not user:
         return
+    command = (message.text or "").split()[0].split("@")[0].lstrip("/").lower()
+    task = " ".join(context.args).strip()
+    if not task:
+        await message.reply_text(f"اكتب المطلوب بعد /{command}. مثال: /{command} اكتب سكربت Python بسيط")
+        return
+    prompts = {
+        "code": "اكتب حلاً برمجياً كاملاً للمطلوب التالي، مع طريقة التشغيل:\n",
+        "debug": "حلل الخطأ التالي وحدد السبب والإصلاح:\n",
+        "explain": "اشرح المطلوب التالي ببساطة وبدقة:\n",
+        "optimize": "حسّن الحل التالي مع الحفاظ على وظيفته واشرح التغييرات:\n",
+        "review": "راجع الكود التالي من ناحية الصحة والأمان والجودة:\n",
+        "build": "حوّل الفكرة التالية إلى خطة تنفيذ وهيكل مشروع وخطوات عملية:\n",
+    }
+    context.args = [task]
+    await process_ai_message(update, context, prompts.get(command, "") + task)
 
-    async with get_user_lock(user.id):
-        clear_history(user.id)
-    await message.reply_text("🧠 تم مسح ذاكرتك.")
 
-
-async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def process_ai_message(update: Update, context: ContextTypes.DEFAULT_TYPE, question: str):
     user = update.effective_user
     message = update.effective_message
     chat_obj = update.effective_chat
-    if not user or not message or not message.text or not chat_obj:
+    if not user or not message or not chat_obj:
         return
-
-    question = message.text.strip()
     if len(question) > MAX_MESSAGE_LENGTH:
-        await message.reply_text(
-            f"رسالتك طويلة جداً. الحد الأقصى {MAX_MESSAGE_LENGTH} حرف."
-        )
+        await message.reply_text(f"رسالتك طويلة جداً. الحد الأقصى {MAX_MESSAGE_LENGTH} حرف.")
         return
 
     async with get_user_lock(user.id):
         stop_typing = asyncio.Event()
-        typing_task = asyncio.create_task(
-            typing_indicator(context, chat_obj.id, stop_typing)
-        )
-
+        typing_task = asyncio.create_task(typing_indicator(context, chat_obj.id, stop_typing))
         draft = None
         try:
             history = get_history(user.id)
-            draft = await message.reply_text("🧠 بفكر في سؤالك...")
+            draft = await message.reply_text("🧠 CART3R.JAILBREAK بيشتغل على طلبك...")
             streamed_text = ""
             last_edit = 0.0
 
@@ -183,27 +245,22 @@ async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         await draft.edit_text(streamed_text + " ▌")
                         last_edit = now
                     except Exception:
-                        logger.debug("Telegram streaming edit skipped", exc_info=True)
+                        logger.debug("Streaming display edit skipped", exc_info=True)
 
             answer = await ask_ai(question, history, on_delta=show_streamed_text)
             if not answer:
                 answer = "لم أتمكن من إنشاء رد. حاول مرة أخرى."
-
             save_message(user.id, "user", question)
             save_message(user.id, "assistant", answer)
-
             if len(answer) <= 3900:
                 await draft.edit_text(answer)
             else:
                 await draft.edit_text(answer[:3900])
                 for start_index in range(3900, len(answer), 3900):
                     await message.reply_text(answer[start_index:start_index + 3900])
-
         except Exception:
             logger.exception("Message processing failed")
-            await message.reply_text(
-                "حدث خطأ مؤقت. حاول مرة أخرى لاحقاً."
-            )
+            await message.reply_text("حدث خطأ مؤقت. حاول مرة أخرى لاحقاً.")
         finally:
             stop_typing.set()
             typing_task.cancel()
@@ -211,6 +268,48 @@ async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 await typing_task
             except asyncio.CancelledError:
                 pass
+
+
+async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    message = update.effective_message
+    if message and message.text:
+        await process_ai_message(update, context, message.text.strip())
+
+
+async def tiktok_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    message = update.effective_message
+    if not message:
+        return
+    if not context.args:
+        await message.reply_text(
+            "🎬 ابعت رابط الفيديو بالشكل ده:\n"
+            "/tiktok https://www.tiktok.com/@username/video/1234567890"
+        )
+        return
+    link = context.args[0].strip()
+    try:
+        parsed = urlparse(link)
+        hostname = (parsed.hostname or "").lower()
+        valid_host = hostname == "tiktok.com" or hostname.endswith(".tiktok.com")
+        valid_path = "/video/" in parsed.path or hostname in {"vm.tiktok.com", "vt.tiktok.com"}
+        if parsed.scheme not in {"http", "https"} or not valid_host or not valid_path:
+            raise ValueError("invalid TikTok URL")
+    except ValueError:
+        await message.reply_text("❌ الرابط مش ظاهر إنه رابط فيديو تيك توك صحيح.")
+        return
+    await message.reply_text(
+        "✅ الرابط صحيح شكليًا. ده مش تأكيد إن الفيديو متاح أو إن عليه حملة ترويج."
+    )
+
+
+async def reset(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    message = update.effective_message
+    if not user or not message:
+        return
+    async with get_user_lock(user.id):
+        clear_history(user.id)
+    await message.reply_text("🧠 تم مسح ذاكرتك.")
 
 
 async def error_handler(update: object, context: ContextTypes.DEFAULT_TYPE):
@@ -234,17 +333,20 @@ def main():
     )
 
     app.add_handler(MessageHandler(filters.ALL, user_guard), group=-1)
-
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("help", help_command))
+    app.add_handler(CommandHandler("menu", menu_command))
+    app.add_handler(CallbackQueryHandler(menu_callback, pattern=r"^menu:"))
+    app.add_handler(CommandHandler("status", status_command))
     app.add_handler(CommandHandler("reset", reset))
     app.add_handler(CommandHandler("tiktok", tiktok_command))
+    for command in ("code", "debug", "explain", "optimize", "review", "build"):
+        app.add_handler(CommandHandler(command, ai_shortcut))
     app.add_handler(CommandHandler("admin", admin_command))
     app.add_handler(CommandHandler("stats", stats_command))
     app.add_handler(CommandHandler("ban", ban_command))
     app.add_handler(CommandHandler("unban", unban_command))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, chat))
-
     app.add_error_handler(error_handler)
 
     logger.info("MOSTAFA AI starting...")
