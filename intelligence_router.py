@@ -65,7 +65,7 @@ def classify_task(question: str, task_type: Optional[str] = None) -> str:
         return explicit
 
     normalized = (question or "").casefold()
-    for profile in ("coding", "security", "research", "reasoning"):
+    for profile in ("security", "research", "reasoning", "coding"):
         if any(term in normalized for term in KEYWORDS[profile]):
             return profile
     if any(marker in normalized for marker in ARABIC_MARKERS):
