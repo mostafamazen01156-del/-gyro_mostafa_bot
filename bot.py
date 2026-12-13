@@ -28,7 +28,7 @@ from database import (
     register_user,
     save_message,
 )
-from admin import (
+from image_enhancer import enhance_image\n\nfrom admin import (
     admin_command,
     ban_command,
     is_admin,
@@ -386,6 +386,62 @@ async def tiktok_link_message(update: Update, context: ContextTypes.DEFAULT_TYPE
         await send_tiktok_video(message, message.text.strip().split()[0])
 
 
+async def image_enhancement_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Enhance Telegram photos without blocking the bot event loop."""
+    message = update.effective_message
+    if not message:
+        return
+
+    status = await message.reply_text(
+        "🖼️ وصلت الصورة يا boss man. جاري تحسين الجودة والحفاظ على تفاصيل الوجوه..."
+    )
+    try:
+        telegram_file = None
+        if message.photo:
+            telegram_file = await message.photo[-1].get_file()
+        elif message.document and (message.document.mime_type or "").startswith("image/"):
+            telegram_file = await message.document.get_file()
+
+        if telegram_file is None:
+            await status.edit_text("❌ الملف المرسل مش صورة مدعومة.")
+            return
+
+        with tempfile.TemporaryDirectory(prefix="mostafa_image_") as temp_dir:
+            input_path = os.path.join(temp_dir, "input_image")
+            output_path = os.path.join(temp_dir, "enhanced_image.png")
+            await telegram_file.download_to_drive(custom_path=input_path)
+
+            await asyncio.to_thread(enhance_image, input_path, output_path)
+
+            if os.path.getsize(output_path) > 9 * 1024 * 1024:
+                with open(output_path, "rb") as image_file:
+                    await message.reply_document(
+                        document=image_file,
+                        filename="mostafa_enhanced.png",
+                        caption="✅ تم تحسين الصورة باستخدام Real-ESRGAN وGFPGAN.",
+                        read_timeout=120,
+                        write_timeout=120,
+                        connect_timeout=30,
+                    )
+            else:
+                with open(output_path, "rb") as image_file:
+                    await message.reply_photo(
+                        photo=image_file,
+                        caption="✅ تم تحسين الصورة ورفع دقتها مع ترميم الوجوه المكتشفة.",
+                        read_timeout=120,
+                        write_timeout=120,
+                        connect_timeout=30,
+                    )
+
+        await status.delete()
+    except Exception:
+        logger.exception("Image enhancement failed")
+        await status.edit_text(
+            "⚠️ مقدرتش أحسّن الصورة حالياً. ممكن تكون مكتبات النماذج أو الذاكرة "
+            "غير متاحة على الاستضافة. راجع سجل التشغيل وجرب صورة أصغر."
+        )
+
+
 async def reset(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     message = update.effective_message
@@ -424,6 +480,7 @@ def main():
     app.add_handler(CommandHandler("status", status_command))
     app.add_handler(CommandHandler("reset", reset))
     app.add_handler(CommandHandler("tiktok", tiktok_command))
+    app.add_handler(MessageHandler((filters.PHOTO | filters.Document.IMAGE), image_enhancement_handler))
     app.add_handler(MessageHandler(filters.TEXT & filters.Regex(r"^https?://(?:www\.)?(?:tiktok\.com|vm\.tiktok\.com|vt\.tiktok\.com)/"), tiktok_link_message))
     for command in ("code", "debug", "explain", "optimize", "review", "build"):
         app.add_handler(CommandHandler(command, ai_shortcut))
