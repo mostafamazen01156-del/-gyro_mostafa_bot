@@ -32,7 +32,7 @@ DATABASE_PATH = os.getenv(
 
 AI_MODEL = os.getenv(
     "AI_MODEL",
-    "openrouter/free"
+    "openai/gpt-6.2-astra"
 )
 
 MAX_HISTORY_MESSAGES = 6
