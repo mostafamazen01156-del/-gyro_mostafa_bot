@@ -1,5 +1,8 @@
 import asyncio
 import logging
+import os
+import shutil
+import tempfile
 import time
 from urllib.parse import urlparse
 
@@ -16,6 +19,7 @@ from telegram.ext import (
 
 from config import BOT_TOKEN, MAX_MESSAGE_LENGTH
 from ai_engine import ask_ai
+from tiktok_downloader import download_tiktok_video
 from database import (
     clear_history,
     get_history,
@@ -276,6 +280,53 @@ async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await process_ai_message(update, context, message.text.strip())
 
 
+def is_tiktok_url(link: str) -> bool:
+    try:
+        parsed = urlparse(link.strip())
+        hostname = (parsed.hostname or "").lower()
+        valid_host = hostname == "tiktok.com" or hostname.endswith(".tiktok.com")
+        valid_path = "/video/" in parsed.path or hostname in {"vm.tiktok.com", "vt.tiktok.com"}
+        return parsed.scheme in {"http", "https"} and valid_host and valid_path
+    except ValueError:
+        return False
+
+
+async def send_tiktok_video(message, link: str):
+    if not is_tiktok_url(link):
+        await message.reply_text("❌ ابعت رابط فيديو تيك توك صحيح، سواء الرابط الكامل أو المختصر.")
+        return
+    status = await message.reply_text("🎬 جاري تحميل الفيديو بأفضل جودة متاحة...")
+    temp_dir = tempfile.mkdtemp(prefix="mostafa_tiktok_")
+    try:
+        video_path = await asyncio.to_thread(download_tiktok_video, link, temp_dir)
+        if os.path.getsize(video_path) > 49 * 1024 * 1024:
+            await status.edit_text("⚠️ حجم الفيديو أكبر من حد الإرسال الحالي في البوت (49 ميجابايت).")
+            return
+        await status.edit_text("✅ اكتمل التحميل. جاري إرسال الفيديو...")
+        with open(video_path, "rb") as video_file:
+            await message.reply_video(
+                video=video_file,
+                supports_streaming=True,
+                read_timeout=120,
+                write_timeout=120,
+                connect_timeout=30,
+                caption="🎬 تم التحميل بواسطة MOSTAFA AI",
+            )
+        await status.delete()
+    except Exception as exc:
+        logger.exception("TikTok download failed")
+        error_text = str(exc).lower()
+        if "private" in error_text or "login" in error_text or "403" in error_text:
+            explanation = "الفيديو خاص أو يحتاج تسجيل دخول، أو أن تيك توك منع الوصول إليه."
+        elif "too large" in error_text or "filesize" in error_text:
+            explanation = "حجم الفيديو أكبر من الحد المسموح لإرساله عبر البوت."
+        else:
+            explanation = "تعذر تحميل الفيديو. تأكد أنه متاح للعامة وجرب الرابط مرة أخرى."
+        await status.edit_text(f"❌ {explanation}")
+    finally:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+
+
 async def tiktok_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     message = update.effective_message
     if not message:
@@ -286,20 +337,13 @@ async def tiktok_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "/tiktok https://www.tiktok.com/@username/video/1234567890"
         )
         return
-    link = context.args[0].strip()
-    try:
-        parsed = urlparse(link)
-        hostname = (parsed.hostname or "").lower()
-        valid_host = hostname == "tiktok.com" or hostname.endswith(".tiktok.com")
-        valid_path = "/video/" in parsed.path or hostname in {"vm.tiktok.com", "vt.tiktok.com"}
-        if parsed.scheme not in {"http", "https"} or not valid_host or not valid_path:
-            raise ValueError("invalid TikTok URL")
-    except ValueError:
-        await message.reply_text("❌ الرابط مش ظاهر إنه رابط فيديو تيك توك صحيح.")
-        return
-    await message.reply_text(
-        "✅ الرابط صحيح شكليًا. ده مش تأكيد إن الفيديو متاح أو إن عليه حملة ترويج."
-    )
+    await send_tiktok_video(message, context.args[0].strip())
+
+
+async def tiktok_link_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    message = update.effective_message
+    if message and message.text:
+        await send_tiktok_video(message, message.text.strip().split()[0])
 
 
 async def reset(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -340,6 +384,7 @@ def main():
     app.add_handler(CommandHandler("status", status_command))
     app.add_handler(CommandHandler("reset", reset))
     app.add_handler(CommandHandler("tiktok", tiktok_command))
+    app.add_handler(MessageHandler(filters.TEXT & filters.Regex(r"^https?://(?:www\\.)?(?:tiktok\\.com|vm\\.tiktok\\.com|vt\\.tiktok\\.com)/"), tiktok_link_message))
     for command in ("code", "debug", "explain", "optimize", "review", "build"):
         app.add_handler(CommandHandler(command, ai_shortcut))
     app.add_handler(CommandHandler("admin", admin_command))
