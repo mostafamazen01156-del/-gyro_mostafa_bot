@@ -31,19 +31,7 @@ def get_float_env(name: str, default: float, minimum: float = 1.0) -> float:
 
 
 BOT_TOKEN = get_required_env("BOT_TOKEN")
-# Keep OpenRouter as the default provider, but allow any OpenAI-compatible API
-# (including a self-hosted AIClient2API instance) to be selected by environment.
-OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "").strip()
-AI_API_KEY = os.getenv("AI_API_KEY", OPENROUTER_API_KEY).strip()
-if not AI_API_KEY:
-    raise RuntimeError("Set AI_API_KEY or OPENROUTER_API_KEY.")
-
-AI_BASE_URL = os.getenv(
-    "AI_BASE_URL",
-    "https://openrouter.ai/api/v1",
-).strip().rstrip("/")
-if not AI_BASE_URL.startswith(("https://", "http://")):
-    raise RuntimeError("AI_BASE_URL must start with http:// or https://.")
+OPENROUTER_API_KEY = get_required_env("OPENROUTER_API_KEY")
 
 ADMIN_IDS_RAW = os.getenv("ADMIN_IDS", "")
 ADMIN_IDS = {
