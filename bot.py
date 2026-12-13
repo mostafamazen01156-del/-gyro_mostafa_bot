@@ -28,7 +28,7 @@ from database import (
     register_user,
     save_message,
 )
-from admin import (
+from image_tools import register_image_handlers, try_handle_image_text\nfrom admin import (
     admin_command,
     ban_command,
     is_admin,
@@ -420,7 +420,7 @@ def main():
         .build()
     )
 
-    app.add_handler(MessageHandler(filters.ALL, user_guard), group=-1)
+    app.add_handler(MessageHandler(filters.ALL, user_guard), group=-1)\n    register_image_handlers(app)
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("help", help_command))
     app.add_handler(CommandHandler("menu", menu_command))
