@@ -30,10 +30,8 @@ DATABASE_PATH = os.getenv(
     "mostafa_ai.db"
 )
 
-AI_MODEL = os.getenv(
-    "AI_MODEL",
-    "openai/gpt-6.2-astra"
-)
+# Pinned to the verified free NVIDIA endpoint; this intentionally overrides any old Railway AI_MODEL value.
+AI_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
 
 MAX_HISTORY_MESSAGES = 6
 
