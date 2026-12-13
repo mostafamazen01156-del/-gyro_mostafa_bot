@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import time
+from urllib.parse import urlparse
 
 from telegram import Update
 from telegram.ext import (
@@ -95,11 +96,44 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "/start - البداية\n"
             "/help - المساعدة\n"
             "/reset - مسح الذاكرة\n"
+            "/tiktok LINK - فحص رابط فيديو تيك توك\n"
             "/admin - لوحة المالك\n"
             "/stats - الإحصائيات (للمالك فقط)\n"
             "/ban USER_ID - حظر مستخدم (للمالك فقط)\n"
             "/unban USER_ID - فك الحظر (للمالك فقط)"
         )
+
+
+async def tiktok_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    message = update.effective_message
+    if not message:
+        return
+
+    if not context.args:
+        await message.reply_text(
+            "🎬 ابعت رابط الفيديو بالشكل ده:\\n"
+            "/tiktok https://www.tiktok.com/@username/video/1234567890\\n\\n"
+            "الأمر بيفحص الرابط فقط، ومش بيشتري مشاهدات أو ينفّذ طلبات مدفوعة."
+        )
+        return
+
+    link = context.args[0].strip()
+    try:
+        parsed = urlparse(link)
+        hostname = (parsed.hostname or "").lower()
+        valid_host = hostname == "tiktok.com" or hostname.endswith(".tiktok.com")
+        valid_path = "/video/" in parsed.path or hostname in {"vm.tiktok.com", "vt.tiktok.com"}
+        if parsed.scheme not in {"http", "https"} or not valid_host or not valid_path:
+            raise ValueError("invalid TikTok URL")
+    except ValueError:
+        await message.reply_text("❌ الرابط مش ظاهر إنه رابط فيديو تيك توك صحيح. راجع الرابط وجرب تاني.")
+        return
+
+    await message.reply_text(
+        "✅ رابط تيك توك اتفحص شكليًا بنجاح.\\n\\n"
+        "ملاحظة: ده مش تأكيد إن الفيديو متاح أو إن عليه حملة ترويج. "
+        "للترويج المدفوع استخدم أداة Promote الرسمية داخل TikTok."
+    )
 
 
 async def reset(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -204,6 +238,7 @@ def main():
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("help", help_command))
     app.add_handler(CommandHandler("reset", reset))
+    app.add_handler(CommandHandler("tiktok", tiktok_command))
     app.add_handler(CommandHandler("admin", admin_command))
     app.add_handler(CommandHandler("stats", stats_command))
     app.add_handler(CommandHandler("ban", ban_command))
