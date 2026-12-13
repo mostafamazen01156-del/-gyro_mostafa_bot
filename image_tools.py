@@ -72,7 +72,7 @@ def _mime_for(path: str) -> str:
     return mimetypes.guess_type(path)[0] or "image/jpeg"
 
 
-def _build_vision_prompt(question: str | None = None) -> str:
+def _build_vision_prompt(question: str | None = None, previous_analysis: str | None = None) -> str:
     prompt = (
         "أنت مساعد MOSTAFA AI. افحص الصورة فعليًا ولا تخمّن تفاصيل غير واضحة. "
         "اقرأ النصوص الظاهرة بدقة. إذا كانت الصورة خطأً تقنيًا أو شاشة برنامج أو كودًا، "
@@ -85,8 +85,13 @@ def _build_vision_prompt(question: str | None = None) -> str:
         "اكتب بالعربية المصرية الواضحة، ونظّم الرد إلى: ما الذي يظهر، السبب أو الاحتمالات، "
         "والخطوة التالية. لا تدّعِ أنك شغّلت الكود أو أصلحت الجهاز."
     )
+    if previous_analysis:
+        prompt += (
+            "\n\nالتحليل السابق لنفس المشكلة (سياق للمقارنة وليس حقيقة مؤكدة):\n"
+            + previous_analysis[-5000:]
+        )
     if question:
-        prompt += "\n\nطلب المستخدم أو وصفه للصورة:\n" + question[:3000]
+        prompt += "\n\nرسالة المستخدم أو نتيجة الخطوة السابقة:\n" + question[:3000]
     return prompt
 
 
@@ -143,10 +148,19 @@ def image_keyboard() -> InlineKeyboardMarkup:
     ])
 
 
-async def _send_analysis(message, path: str, question: str | None = None):
+async def _send_analysis(
+    message,
+    path: str,
+    question: str | None = None,
+    context: ContextTypes.DEFAULT_TYPE | None = None,
+):
     status = await message.reply_text("🔍 بفحص الصورة وبقرأ النصوص...")
     try:
-        answer = await analyze_image(path, question)
+        previous = context.user_data.get("_cart3r_last_vision_analysis") if context else None
+        prompt = _build_vision_prompt(question, previous)
+        answer = await analyze_image(path, prompt)
+        if context:
+            context.user_data["_cart3r_last_vision_analysis"] = answer
         await status.edit_text(answer[:4000])
     except OpenAIError as exc:
         logger.warning("Image vision request failed: %s", type(exc).__name__)
@@ -188,7 +202,7 @@ async def handle_image(update: Update, context: ContextTypes.DEFAULT_TYPE):
         # Analyze every uploaded image immediately; a caption becomes the
         # analysis instruction (for example, "translate the text").
         question = message.caption.strip() if message.caption and message.caption.strip() else None
-        await _send_analysis(message, path, question)
+        await _send_analysis(message, path, question, context)
     except ValueError as exc:
         await status.edit_text(str(exc))
     except Exception:
@@ -209,7 +223,13 @@ async def image_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     status = await query.message.reply_text("⏳ جاري التنفيذ...")
     try:
         if action == "read":
-            answer = await analyze_image(path)
+            answer = await analyze_image(
+                path,
+                _build_vision_prompt(
+                    previous_analysis=context.user_data.get("_cart3r_last_vision_analysis")
+                ),
+            )
+            context.user_data["_cart3r_last_vision_analysis"] = answer
             await status.edit_text(answer[:4000])
         elif action == "enhance":
             output = await asyncio.to_thread(enhance_image_sync, path)
@@ -275,8 +295,20 @@ async def try_handle_image_text(update: Update, context: ContextTypes.DEFAULT_TY
                 "لو لم يحدد لغة، ترجم إلى العربية المصرية. اذكر النص الأصلي والترجمة كلٌ في قسم منفصل. "
                 f"طلب المستخدم: {text}"
             )
-        await _send_analysis(update.effective_message, path, question)
+        await _send_analysis(update.effective_message, path, question, context)
         return True
+
+    continuation_terms = (
+        "عملت كده", "عملت كدا", "نفذت", "لسه", "مش نافع", "مانفعش",
+        "ما نفعش", "ظهرلي", "طلعلي", "طلع", "كمل", "تمام", "نجح",
+        "فشل", "نفس المشكلة", "اتحلت", "اشتغل", "لم يعمل", "did that",
+        "still", "doesn't work", "didn't work", "next step",
+    )
+    previous = context.user_data.get("_cart3r_last_vision_analysis")
+    if previous and any(term in normalized for term in continuation_terms):
+        await _send_analysis(update.effective_message, path, text, context)
+        return True
+
     # Generative object removal/background replacement is intentionally not faked.
     edit_terms = ("امسح", "احذف", "شيل الشخص", "غير الخلفية", "بدل الخلفية",
                   "remove ", "erase ", "change background")
