@@ -12,6 +12,7 @@ An Arabic and English AI assistant powered by Telegram and OpenRouter.
 - Owner-only statistics, ban, and unban commands.
 - Persistent user bans stored in SQLite.
 - Telegram bot interface.
+- TikTok video downloads through yt-dlp for publicly accessible videos.
 
 ## Project Structure
 
@@ -21,6 +22,7 @@ config.py
 database.py
 ai_engine.py
 admin.py
+tiktok_downloader.py
 requirements.txt
 .gitignore
 README.md
@@ -69,6 +71,7 @@ python bot.py
 - `/status` - Show basic application status.
 - `/code`, `/debug`, `/explain`, `/optimize`, `/review`, `/build` - Send a focused request to the AI assistant.
 - `/reset` - Clear your conversation history.
+- `/tiktok LINK` - Download a public TikTok video; sending a supported TikTok link directly also starts a download.
 - `/admin` - Show the owner command list.
 - `/stats` - Show bot statistics (owner only).
 - `/ban USER_ID` - Permanently ban a user (owner only).
@@ -80,6 +83,7 @@ python bot.py
 - SQLite data must be stored on persistent storage or it may be lost when the host restarts or redeploys.
 - Set `ADMIN_IDS` to your numeric Telegram user ID, or owner commands will not be available.
 - AI model availability, limits, and pricing depend on OpenRouter and the selected model.
+- TikTok downloads require a publicly accessible video and may fail if TikTok blocks access or the file exceeds the bot's 49 MB upload limit.
 - Test the bot before production use.
 
 ## Security
