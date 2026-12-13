@@ -423,7 +423,8 @@ def main():
         .build()
     )
 
-    app.add_handler(MessageHandler(filters.ALL, user_guard), group=-1)\n    register_image_handlers(app)
+    app.add_handler(MessageHandler(filters.ALL, user_guard), group=-1)
+    register_image_handlers(app)
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("help", help_command))
     app.add_handler(CommandHandler("menu", menu_command))
