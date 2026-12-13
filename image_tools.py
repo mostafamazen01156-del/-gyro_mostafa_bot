@@ -36,6 +36,42 @@ client = AsyncOpenAI(
 IMAGE_DIR = Path(tempfile.gettempdir()) / "mostafa_ai_images"
 
 
+def _vision_provider_error_message(exc: OpenAIError) -> str:
+    """Return a useful, non-sensitive explanation for common OpenRouter failures."""
+    status = getattr(exc, "status_code", None)
+    code = getattr(exc, "code", None)
+    detail = f"status={status} code={code} model={IMAGE_MODEL}"
+    logger.warning("Vision provider error: %s (%s)", type(exc).__name__, detail)
+
+    raw_message = str(exc).lower()
+    if status == 429:
+        if any(term in raw_message for term in (
+            "daily", "per day", "quota", "credits", "free-models-per-day",
+            "limit exceeded",
+        )):
+            return (
+                "وصلنا للحد اليومي المجاني لتحليل الصور من مزود الذكاء الاصطناعي. "
+                "جرّب بعد تجدد الحصة؛ مش محتاج تدفع أو تضيف مفتاح جديد."
+            )
+        return (
+            "مزود تحليل الصور عليه ضغط أو وصل لحد الطلبات المؤقت. "
+            "استنى دقيقة وجرب تاني؛ إعادة المحاولة تلقائيًا ممكن تستهلك نفس الحصة."
+        )
+    if status in (400, 404, 422):
+        return (
+            "مزود OpenRouter رفض طلب الصورة أو النموذج المحدد. "
+            "غالبًا إعداد IMAGE_MODEL غير متوافق مع الرؤية أو النموذج غير متاح حاليًا."
+        )
+    if status in (401, 403):
+        return (
+            "OpenRouter رفض صلاحية الوصول. راجع صلاحية مفتاح OPENROUTER_API_KEY "
+            "من إعدادات الاستضافة، من غير ما تبعته في المحادثة."
+        )
+    if status and status >= 500:
+        return "خدمة نموذج الرؤية عند المزود فيها عطل مؤقت. جرّب بعد شوية."
+    return "تعذر تحليل الصورة من OpenRouter حاليًا. جرّب لاحقًا أو راجع سجل الخطأ."
+
+
 def _load_image(path: str) -> Image.Image:
     image = Image.open(path)
     image = ImageOps.exif_transpose(image)
@@ -171,12 +207,7 @@ async def _send_analysis(
             context.user_data["_cart3r_last_vision_analysis"] = answer
         await status.edit_text(answer[:4000])
     except OpenAIError as exc:
-        logger.warning("Image vision request failed: %s", type(exc).__name__)
-        await status.edit_text(
-            "تعذر تحليل الصورة من مزود الذكاء الاصطناعي حاليًا. "
-            "قد يكون IMAGE_MODEL المجاني لا يدعم الصور أو وصل لحد الاستخدام. "
-            "جرّب لاحقًا أو اضبط IMAGE_MODEL على نموذج يدعم الرؤية في OpenRouter."
-        )
+        await status.edit_text(_vision_provider_error_message(exc))
     except Exception:
         logger.exception("Image analysis failed")
         await status.edit_text("حصل خطأ أثناء قراءة الصورة. جرّب صورة تانية.")
@@ -258,11 +289,7 @@ async def image_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         else:
             await status.edit_text("الاختيار ده مش معروف.")
     except OpenAIError as exc:
-        logger.warning("Image action provider error: %s", type(exc).__name__)
-        await status.edit_text(
-            "تحليل الصور غير متاح من النموذج الحالي. راجع إعداد IMAGE_MODEL "
-            "واختر نموذج رؤية متاحًا على OpenRouter."
-        )
+        await status.edit_text(_vision_provider_error_message(exc))
     except Exception:
         logger.exception("Image action failed")
         await status.edit_text("حصل خطأ أثناء تنفيذ العملية. جرّب تاني.")
