@@ -40,6 +40,9 @@ logging.basicConfig(
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
     level=logging.INFO,
 )
+# httpx logs full Telegram API request URLs, which can contain the bot token.
+# Keep these request URLs out of Railway runtime logs.
+logging.getLogger("httpx").setLevel(logging.WARNING)
 logger = logging.getLogger("MOSTAFA_AI")
 
 _user_locks = {}
