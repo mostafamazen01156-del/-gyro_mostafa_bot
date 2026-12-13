@@ -13,7 +13,8 @@ from openai import (
 from database import record_ai_request
 
 from config import (
-    OPENROUTER_API_KEY,
+    AI_API_KEY,
+    AI_BASE_URL,
     AI_MODEL,
     AI_CODE_MODEL,
     AI_REASONING_EFFORT,
@@ -112,8 +113,8 @@ def _record_metrics(*args, **kwargs):
 
 
 client = AsyncOpenAI(
-    api_key=OPENROUTER_API_KEY,
-    base_url="https://openrouter.ai/api/v1",
+    api_key=AI_API_KEY,
+    base_url=AI_BASE_URL,
     timeout=AI_TIMEOUT_SECONDS,
     max_retries=2,
 )
