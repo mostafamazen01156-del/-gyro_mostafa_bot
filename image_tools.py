@@ -27,19 +27,19 @@ PROVIDERS = [
         "name": "custom",
         "url": "https://api.groq.com/openai/v1/chat/completions",
         "key_env": "IMAGE_API_KEY",
-        "model": "meta-llama/llama-4-scout-17b-16e-instruct",
+        "model": "qwen/qwen3.8-27b",
     },
     {
         "name": "gemini",
         "url": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
         "key_env": "GEMINI_API_KEY",
-        "model": "gemini-2.0-flash-lite",
+        "model": "gemini-3.5-flash-lite",
     },
     {
         "name": "groq",
         "url": "https://api.groq.com/openai/v1/chat/completions",
         "key_env": "GROQ_API_KEY",
-        "model": "meta-llama/llama-4-scout-17b-16e-instruct",
+        "model": "qwen/qwen3.8-27b",
     },
 ]
 
