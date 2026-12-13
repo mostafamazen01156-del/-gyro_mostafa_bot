@@ -79,7 +79,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if message:
         await message.reply_text(
             "🤖 أهلاً بك في MOSTAFA AI!\n\n"
-            "أنا مساعدك الذكي للبرمجة والأسئلة العامة.\n"
+            "اسألني عن أي موضوع: علوم، طب، قانون، تاريخ، سياسة، برمجة، تقنية، أو أي حاجة تانية.\n"
             "أرسل سؤالك للبدء.\n\n"
             "/help - المساعدة\n"
             "/reset - مسح الذاكرة"
