@@ -28,7 +28,8 @@ from database import (
     register_user,
     save_message,
 )
-from image_tools import register_image_handlers, try_handle_image_text\nfrom admin import (
+from image_tools import register_image_handlers, try_handle_image_text
+from admin import (
     admin_command,
     ban_command,
     is_admin,
@@ -321,6 +322,8 @@ async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     if text:
+        if await try_handle_image_text(update, context, text):
+            return
         await process_ai_message(update, context, text)
 
 
