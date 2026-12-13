@@ -6,6 +6,7 @@ from database import (
     ban_user,
     get_message_count,
     get_user_count,
+    get_stats_snapshot,
     is_banned,
     unban_user,
 )
@@ -43,11 +44,39 @@ async def stats_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await message.reply_text("ليس لديك صلاحية.")
         return
 
-    await message.reply_text(
-        "📊 إحصائيات البوت\n\n"
-        f"👥 المستخدمون المسجلون: {get_user_count()}\n"
-        f"💬 الرسائل المحفوظة: {get_message_count()}"
+    s = get_stats_snapshot()
+    success_rate = (s["successful"] / s["requests"] * 100) if s["requests"] else 0.0
+    model_lines = "\\n".join(
+        f"• {item['model']}: {item['requests']} طلب / {item['tokens']} توكن"
+        for item in s["models"]
+    ) or "• لا توجد بيانات بعد"
+    error_lines = "\\n".join(
+        f"• {item['error_type'] or 'unknown'}: {item['n']}"
+        for item in s["recent_errors"]
+    ) or "• لا توجد أخطاء مسجلة خلال آخر 24 ساعة"
+    report = (
+        "📊 لوحة إحصائيات MOSTAFA AI\\n"
+        "━━━━━━━━━━━━━━━━━━\\n"
+        f"👥 المستخدمون: {s['users']} | 🚫 المحظورون: {s['banned']}\\n"
+        f"💬 الرسائل المحفوظة: {s['messages']}\\n\\n"
+        "🤖 طلبات الذكاء الاصطناعي\\n"
+        f"📨 الإجمالي: {s['requests']} | ✅ ناجحة: {s['successful']} | ❌ فاشلة: {s['failed']}\\n"
+        f"📈 نسبة النجاح: {success_rate:.1f}%\\n"
+        f"⏱ متوسط زمن الرد: {s['avg_latency']:.2f} ثانية\\n\\n"
+        "📆 آخر 24 ساعة\\n"
+        f"📨 الطلبات: {s['day_requests']}\\n"
+        f"🔤 التوكنز: {s['day_tokens']:,}\\n"
+        f"💵 التكلفة المبلغ عنها من المزود: ${s['day_cost']:.6f}\\n\\n"
+        "📚 استهلاك التوكنز التراكمي\\n"
+        f"📥 إدخال: {s['prompt_tokens']:,} | 📤 إخراج: {s['completion_tokens']:,}\\n"
+        f"🔢 الإجمالي: {s['total_tokens']:,}\\n"
+        f"💵 التكلفة التراكمية المبلغ عنها: ${s['cost']:.6f}\\n\\n"
+        f"🧠 الموديلات\\n{model_lines}\\n\\n"
+        f"⚠️ أخطاء آخر 24 ساعة\\n{error_lines}\\n"
+        "━━━━━━━━━━━━━━━━━━\\n"
+        "ملاحظة: التكلفة صفر إذا لم يرسل المزود بيانات تكلفة؛ راجع لوحة OpenRouter للتأكيد."
     )
+    await message.reply_text(report)
 
 
 def _target_user_id(context: ContextTypes.DEFAULT_TYPE):
