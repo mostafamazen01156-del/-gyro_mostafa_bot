@@ -87,8 +87,7 @@ async def ask_ai(question: str, history=None, on_delta=None) -> str:
             stream_options={"include_usage": True},
             extra_body={
                 "reasoning": {
-                    "effort": "high",
-                    "summary": "auto"
+                    "effort": "high"
                 }
             },
         )
@@ -135,7 +134,7 @@ async def ask_ai(question: str, history=None, on_delta=None) -> str:
         logger.exception("AI provider streaming request failed")
         return (
             "حصلت مشكلة أثناء الاتصال بالذكاء الاصطناعي. "
-            "تأكد من وجود رصيد في OpenRouter وحاول مرة أخرى."
+            "قد يكون النموذج المجاني مشغولاً أو وصل لحد الاستخدام. حاول مرة أخرى بعد قليل."
         )
 
     except Exception:
