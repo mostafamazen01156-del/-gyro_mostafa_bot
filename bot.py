@@ -1,3 +1,4 @@
+import asyncio
 import logging
 
 from telegram import Update
@@ -33,6 +34,31 @@ logging.basicConfig(
     level=logging.INFO,
 )
 logger = logging.getLogger("MOSTAFA_AI")
+
+# Keep each user's messages in order while allowing different users
+# to be processed concurrently.
+_user_locks = {}
+
+
+def get_user_lock(user_id: int) -> asyncio.Lock:
+    lock = _user_locks.get(user_id)
+    if lock is None:
+        lock = asyncio.Lock()
+        _user_locks[user_id] = lock
+    return lock
+
+
+async def typing_indicator(context: ContextTypes.DEFAULT_TYPE, chat_id: int, stop_event: asyncio.Event):
+    while not stop_event.is_set():
+        try:
+            await context.bot.send_chat_action(chat_id=chat_id, action="typing")
+        except Exception:
+            logger.warning("Could not send typing indicator", exc_info=True)
+
+        try:
+            await asyncio.wait_for(stop_event.wait(), timeout=4)
+        except asyncio.TimeoutError:
+            pass
 
 
 async def user_guard(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -81,14 +107,16 @@ async def reset(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not user or not message:
         return
 
-    clear_history(user.id)
+    async with get_user_lock(user.id):
+        clear_history(user.id)
     await message.reply_text("🧠 تم مسح ذاكرتك.")
 
 
 async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     message = update.effective_message
-    if not user or not message or not message.text:
+    chat_obj = update.effective_chat
+    if not user or not message or not message.text or not chat_obj:
         return
 
     question = message.text.strip()
@@ -98,28 +126,36 @@ async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return
 
-    await context.bot.send_chat_action(
-        chat_id=update.effective_chat.id,
-        action="typing",
-    )
-
-    try:
-        history = get_history(user.id)
-        answer = await ask_ai(question, history)
-        if not answer:
-            answer = "لم أتمكن من إنشاء رد. حاول مرة أخرى."
-
-        save_message(user.id, "user", question)
-        save_message(user.id, "assistant", answer)
-
-        for start_index in range(0, len(answer), 3900):
-            await message.reply_text(answer[start_index:start_index + 3900])
-
-    except Exception:
-        logger.exception("Message processing failed")
-        await message.reply_text(
-            "حدث خطأ مؤقت. حاول مرة أخرى لاحقاً."
+    async with get_user_lock(user.id):
+        stop_typing = asyncio.Event()
+        typing_task = asyncio.create_task(
+            typing_indicator(context, chat_obj.id, stop_typing)
         )
+
+        try:
+            history = get_history(user.id)
+            answer = await ask_ai(question, history)
+            if not answer:
+                answer = "لم أتمكن من إنشاء رد. حاول مرة أخرى."
+
+            save_message(user.id, "user", question)
+            save_message(user.id, "assistant", answer)
+
+            for start_index in range(0, len(answer), 3900):
+                await message.reply_text(answer[start_index:start_index + 3900])
+
+        except Exception:
+            logger.exception("Message processing failed")
+            await message.reply_text(
+                "حدث خطأ مؤقت. حاول مرة أخرى لاحقاً."
+            )
+        finally:
+            stop_typing.set()
+            typing_task.cancel()
+            try:
+                await typing_task
+            except asyncio.CancelledError:
+                pass
 
 
 async def error_handler(update: object, context: ContextTypes.DEFAULT_TYPE):
@@ -136,6 +172,9 @@ def main():
         Application.builder()
         .token(BOT_TOKEN)
         .post_init(post_init)
+        .concurrent_updates(16)
+        .connection_pool_size(20)
+        .pool_timeout(30)
         .build()
     )
 
