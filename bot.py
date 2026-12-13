@@ -216,11 +216,20 @@ async def ai_shortcut(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "review": "راجع الكود التالي من ناحية الصحة والأمان والجودة:\n",
         "build": "حوّل الفكرة التالية إلى خطة تنفيذ وهيكل مشروع وخطوات عملية:\n",
     }
-    context.args = [task]
-    await process_ai_message(update, context, prompts.get(command, "") + task)
+    await process_ai_message(
+        update,
+        context,
+        prompts.get(command, "") + task,
+        task_type=command,
+    )
 
 
-async def process_ai_message(update: Update, context: ContextTypes.DEFAULT_TYPE, question: str):
+async def process_ai_message(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+    question: str,
+    task_type: str | None = None,
+):
     user = update.effective_user
     message = update.effective_message
     chat_obj = update.effective_chat
@@ -251,7 +260,12 @@ async def process_ai_message(update: Update, context: ContextTypes.DEFAULT_TYPE,
                     except Exception:
                         logger.debug("Streaming display edit skipped", exc_info=True)
 
-            answer = await ask_ai(question, history, on_delta=show_streamed_text)
+            answer = await ask_ai(
+                question,
+                history,
+                on_delta=show_streamed_text,
+                task_type=task_type,
+            )
             if not answer:
                 answer = "لم أتمكن من إنشاء رد. حاول مرة أخرى."
             save_message(user.id, "user", question)
