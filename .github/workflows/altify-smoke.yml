@@ -3,6 +3,7 @@ name: Altify integration smoke tests
 on:
   push:
     branches:
+      - main
       - integration/altify-safe-import
   pull_request:
     branches:
