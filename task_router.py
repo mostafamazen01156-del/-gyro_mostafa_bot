@@ -39,19 +39,21 @@ def is_github_repository_request(text):
             return False
     except ValueError:
         return False
-    return bool(_GITHUB_CONTENT_RE.search(text) and _BROWSER_ACTION_RE.search(text))
+    intent_text = _URL_RE.sub(" ", text)
+    return bool(_GITHUB_CONTENT_RE.search(intent_text) and _BROWSER_ACTION_RE.search(intent_text))
 
 
 def should_open_browser(text, has_session=False):
     """Only explicit website actions enter browser mode; old sessions never hijack chat."""
     if not text:
         return False
+    intent_text = _URL_RE.sub(" ", text)
     if extract_url(text):
-        return bool(_BROWSER_ACTION_RE.search(text))
+        return bool(_BROWSER_ACTION_RE.search(intent_text))
     return bool(
         has_session
-        and _SITE_REFERENCE_RE.search(text)
-        and _BROWSER_ACTION_RE.search(text)
+        and _SITE_REFERENCE_RE.search(intent_text)
+        and _BROWSER_ACTION_RE.search(intent_text)
     )
 
 
