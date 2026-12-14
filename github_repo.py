@@ -6,7 +6,6 @@ import tempfile
 import zipfile
 from urllib.parse import quote, urlparse
 
-import requests
 
 
 TELEGRAM_SAFE_PART_BYTES = 45 * 1024 * 1024
@@ -41,6 +40,8 @@ def _repository_parts(url):
 
 
 def download_github_repository(url):
+    import requests
+
     owner, repo, requested_branch = _repository_parts(url)
     api_url = f"https://api.github.com/repos/{owner}/{repo}"
     try:
