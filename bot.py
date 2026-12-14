@@ -39,6 +39,12 @@ from task_router import (
 )
 from github_repo import download_github_repository, split_archive_for_telegram, GitHubDownloadError
 
+from file_center import inspect_file
+from research_tools import search_web
+from dev_lab import inspect_python_source
+from monitor_tools import health_snapshot
+from task_orchestrator import detect_task
+
 from admin import (
     admin_command,
     ban_command,
@@ -530,6 +536,91 @@ async def handle_github_repository_request(message, user_id: int, request: str):
             shutil.rmtree(temp_dir, ignore_errors=True)
 
 
+
+async def document_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    message = update.effective_message
+    user = update.effective_user
+    if not message or not user or not message.document: return
+    doc = message.document
+    if doc.file_size and doc.file_size > 20 * 1024 * 1024:
+        await message.reply_text("حجم الملف أكبر من 20 ميجابايت."); return
+    status = await message.reply_text("📂 استلمت الملف. بفحص محتواه...")
+    temp_dir = tempfile.mkdtemp(prefix="mostafa_file_")
+    try:
+        telegram_file = await context.bot.get_file(doc.file_id)
+        path = os.path.join(temp_dir, os.path.basename(doc.file_name or "upload.bin"))
+        await telegram_file.download_to_drive(path)
+        data = await asyncio.to_thread(inspect_file, path)
+        if data["kind"] == "text" and path.lower().endswith(".py"):
+            check = inspect_python_source(data["text"], doc.file_name or "uploaded.py")
+            data["text"] = ("نجاح فحص Python: " if check["ok"] else "خطأ Python: ") + check["message"] + "\n\n" + data["text"]
+        prompt = (f"المستخدم أرسل الملف {data['name']} من النوع {data['kind']}. حلل محتواه حسب طلبه، "
+                  "وإن لم يكتب طلبًا فقدم ملخصًا مفيدًا. لا تدّعِ تشغيل الملف أو تعديله.\n\n"
+                  + (message.caption or "لخّص الملف واشرح محتواه.") + "\n\nمحتوى الملف:\n" + data.get("text", ""))
+        await status.delete()
+        await process_ai_message(update, context, prompt, task_type="file_analysis")
+    except Exception as exc:
+        logger.exception("Document processing failed")
+        await status.edit_text("❌ تعذر فحص الملف: " + str(exc)[:700])
+    finally:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+
+
+async def health_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    message = update.effective_message
+    if not message: return
+    try:
+        data = await asyncio.to_thread(health_snapshot)
+        lines = ["🩺 MOSTAFA AI — Health Check", f"PID: {data['process_id']}",
+                 f"المساحة الفارغة: {data['disk_free_bytes'] / (1024**3):.2f} GB"]
+        if "cpu_percent" in data:
+            lines += [f"CPU: {data['cpu_percent']:.1f}%",
+                      f"RAM للعملية: {data['memory_rss_bytes'] / (1024**2):.1f} MB",
+                      f"استخدام الذاكرة: {data['memory_percent']:.1f}%",
+                      f"Threads: {data['threads']}"]
+        else: lines.append(data.get("note", "بعض مقاييس النظام غير متاحة."))
+        await message.reply_text("\n".join(lines))
+    except Exception:
+        logger.exception("Health check failed")
+        await message.reply_text("تعذر قراءة حالة العملية حاليًا.")
+
+
+async def pycheck_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    message = update.effective_message
+    if not message: return
+    source = " ".join(context.args).strip()
+    if not source:
+        await message.reply_text("استخدم: /pycheck ثم الصق كود Python بعد الأمر."); return
+    try:
+        result = inspect_python_source(source)
+        if result["ok"]:
+            await message.reply_text("✅ " + result["message"] + "\n"
+                + f"الدوال: {result['functions']} | الكلاسات: {result['classes']}\n"
+                + "Imports: " + (", ".join(result["imports"]) or "لا يوجد"))
+        else: await message.reply_text("❌ " + result["message"])
+    except ValueError as exc: await message.reply_text("❌ " + str(exc))
+
+
+async def research_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    message = update.effective_message
+    if not message: return
+    query = " ".join(context.args).strip()
+    if not query:
+        await message.reply_text("استخدم: /search موضوع البحث"); return
+    status = await message.reply_text("🔎 بدور على مصادر...")
+    try:
+        results = await asyncio.to_thread(search_web, query)
+        source_text = "\n\n".join(f"{i}. {x['title']}\n{x['snippet']}\n{x['url']}" for i,x in enumerate(results,1))
+        prompt = ("لخّص نتائج البحث التالية بالعربية، فرّق بين الحقائق والاستنتاجات، "
+                  "ولا تضف معلومات غير موجودة. أدرج روابط المصادر كما هي.\n\n"
+                  f"موضوع البحث: {query}\n\n{source_text}")
+        await status.delete()
+        await process_ai_message(update, context, prompt, task_type="research")
+    except Exception as exc:
+        logger.exception("Research search failed")
+        await status.edit_text("❌ البحث غير متاح حاليًا: " + str(exc)[:500])
+
+
 async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
     message = update.effective_message
     if not message or not message.text:
@@ -551,6 +642,18 @@ async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     if not user:
         return
+
+    # Explicit task dispatcher: specialized tools run only for matching requests.
+    task = detect_task(text)
+    if task:
+        if task["kind"] == "health":
+            await health_command(update, context); return
+        if task["kind"] == "pycheck":
+            context.args = task["query"].split() if task["query"] else []
+            await pycheck_command(update, context); return
+        if task["kind"] == "search":
+            context.args = [task["query"]] if task["query"] else []
+            await research_command(update, context); return
 
     # Dedicated repository handling must run before the generic browser agent.
     if is_github_repository_request(text):
@@ -719,11 +822,16 @@ def main():
     app.add_handler(CommandHandler("menu", menu_command))
     app.add_handler(CallbackQueryHandler(menu_callback, pattern=r"^menu:"))
     app.add_handler(CommandHandler("status", status_command))
+    app.add_handler(CommandHandler("health", health_command))
+    app.add_handler(CommandHandler("monitor", health_command))
+    app.add_handler(CommandHandler("pycheck", pycheck_command))
+    app.add_handler(CommandHandler("search", research_command))
     app.add_handler(CommandHandler("reset", reset))
     app.add_handler(CommandHandler("tiktok", tiktok_command))
     app.add_handler(CommandHandler("trig", trig_command))
     app.add_handler(CommandHandler("ytmoney", ytmoney_command))
     app.add_handler(MessageHandler(filters.PHOTO | filters.Document.IMAGE, image_message))
+    app.add_handler(MessageHandler(filters.Document.ALL, document_message))
     app.add_handler(MessageHandler(filters.TEXT & filters.Regex(r"^https?://(?:www\.)?(?:tiktok\.com|vm\.tiktok\.com|vt\.tiktok\.com)/"), tiktok_link_message))
     for command in ("code", "debug", "explain", "optimize", "review", "build"):
         app.add_handler(CommandHandler(command, ai_shortcut))
