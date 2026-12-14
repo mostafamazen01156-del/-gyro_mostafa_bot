@@ -45,7 +45,6 @@ from research_tools import search_web
 from dev_lab import inspect_python_source
 from monitor_tools import health_snapshot
 from task_orchestrator import detect_task
-from smm_tools import SMMError, quote_order, submit_order
 
 from admin import (
     admin_command,
@@ -63,9 +62,6 @@ logging.basicConfig(
 # Keep these request URLs out of Railway runtime logs.
 logging.getLogger("httpx").setLevel(logging.WARNING)
 logger = logging.getLogger("MOSTAFA_AI")
-
-# Pending SMM quotes are in-memory and require an explicit confirmation command.
-_SMM_PENDING = {}
 
 _user_locks = {}
 
@@ -219,7 +215,7 @@ MENU_PANELS = {
         "/start — البداية\n/help — المساعدة\n/menu — القائمة\n"
         "/code — كتابة كود\n/debug — تصحيح خطأ\n/explain — شرح\n"
         "/optimize — تحسين\n/review — مراجعة\n/build — تخطيط وبناء\n"
-        "/status — حالة البوت\n/health — فحص موارد التشغيل\n/search — بحث ويب بالمصادر\n/pycheck — فحص تركيب Python\n/reset — مسح ذاكرتك\n/tiktok — تحميل فيديو تيك توك\n/trig — حاسبة المثلثات\n/ytmoney — حاسبة أرباح يوتيوب\n/smm — عرض سعر SMM (للمالك فقط)"
+        "/status — حالة البوت\n/health — فحص موارد التشغيل\n/search — بحث ويب بالمصادر\n/pycheck — فحص تركيب Python\n/reset — مسح ذاكرتك\n/tiktok — تحميل فيديو تيك توك\n/trig — حاسبة المثلثات\n/ytmoney — حاسبة أرباح يوتيوب"
     ),
     "settings": (
         "⚙️ SETTINGS\n\n"
@@ -334,85 +330,6 @@ async def ytmoney_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
 
-async def smm_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    message = update.effective_message
-    user = update.effective_user
-    if not message or not user:
-        return
-    if not is_admin(user.id):
-        await message.reply_text("⛔ أمر SMM متاح للمالك/المشرف فقط.")
-        return
-    if len(context.args) != 2:
-        await message.reply_text(
-            "الاستخدام: /smm LINK QUANTITY\\n"
-            "مثال: /smm https://example.com/post 100\\n"
-            "هيظهر عرض السعر أولًا، ولن يتم إرسال الطلب إلا بعد /smm_confirm."
-        )
-        return
-    link = context.args[0].strip()
-    try:
-        quantity = int(context.args[1])
-        quote = await asyncio.to_thread(quote_order, link, quantity)
-    except (ValueError, SMMError) as exc:
-        await message.reply_text("❌ " + str(exc)[:500])
-        return
-    except Exception:
-        logger.exception("SMM quote failed")
-        await message.reply_text("❌ تعذر جلب عرض السعر من المزود.")
-        return
-    _SMM_PENDING[user.id] = {
-        "link": link,
-        "quantity": quantity,
-        "service_id": quote["service_id"],
-    }
-    await message.reply_text(
-        "🧾 عرض طلب SMM\\n"
-        f"الخدمة: {quote['name']} (#{quote['service_id']})\\n"
-        f"الكمية: {quantity}\\n"
-        f"السعر التقديري: {quote['estimated_cost']:.4f} حسب عملة لوحة المزود\\n"
-        f"حدود الخدمة: {quote['minimum']} - {quote['maximum']}\\n\\n"
-        "لم يتم إرسال أي طلب حتى الآن. للتأكيد أرسل /smm_confirm، أو /smm_cancel للإلغاء."
-    )
-
-
-async def smm_confirm_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    message = update.effective_message
-    user = update.effective_user
-    if not message or not user:
-        return
-    if not is_admin(user.id):
-        await message.reply_text("⛔ أمر SMM متاح للمالك/المشرف فقط.")
-        return
-    pending = _SMM_PENDING.pop(user.id, None)
-    if not pending:
-        await message.reply_text("لا يوجد عرض سعر معلّق. ابدأ باستخدام /smm LINK QUANTITY.")
-        return
-    status = await message.reply_text("⏳ جاري إرسال طلب واحد للمزود...")
-    try:
-        result = await asyncio.to_thread(
-            submit_order, pending["link"], pending["quantity"], pending["service_id"]
-        )
-        await status.edit_text(
-            "✅ تم إرسال طلب واحد للمزود.\\n"
-            f"رقم الطلب: {result['order_id']}\\n"
-            "راجع لوحة المزود لمتابعة الحالة."
-        )
-    except SMMError as exc:
-        await status.edit_text("❌ " + str(exc)[:500])
-    except Exception:
-        logger.exception("SMM order submission failed")
-        await status.edit_text("❌ تعذر تأكيد نتيجة الطلب. راجع لوحة المزود قبل أي محاولة أخرى.")
-
-
-async def smm_cancel_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    user = update.effective_user
-    message = update.effective_message
-    if not user or not message:
-        return
-    _SMM_PENDING.pop(user.id, None)
-    await message.reply_text("تم إلغاء عرض SMM المعلّق.")
-
-
 async def typing_indicator(context: ContextTypes.DEFAULT_TYPE, chat_id: int, stop_event: asyncio.Event):
     while not stop_event.is_set():
         try:
@@ -459,7 +376,7 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "أرسل رسالة صوتية لتفريغها إلى نص (يتطلب OPENAI_API_KEY).\n"
             "أرسل صورة لتحليلها وقراءة النص الموجود فيها.\n"
             "/tiktok LINK\n"
-            "/smm LINK QUANTITY ثم /smm_confirm للتأكيد أو /smm_cancel للإلغاء (للمالك فقط)\n"
+
             "/admin /stats /ban USER_ID /unban USER_ID (للمالك فقط)"
         )
 
@@ -1049,9 +966,6 @@ def main():
     app.add_handler(CommandHandler("tiktok", tiktok_command))
     app.add_handler(CommandHandler("trig", trig_command))
     app.add_handler(CommandHandler("ytmoney", ytmoney_command))
-    app.add_handler(CommandHandler("smm", smm_command))
-    app.add_handler(CommandHandler("smm_confirm", smm_confirm_command))
-    app.add_handler(CommandHandler("smm_cancel", smm_cancel_command))
     app.add_handler(MessageHandler(filters.VOICE, voice_message))
     app.add_handler(MessageHandler(filters.PHOTO | filters.Document.IMAGE, image_message))
     app.add_handler(MessageHandler(filters.Document.ALL, document_message))
