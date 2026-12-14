@@ -6,3 +6,4 @@ requests>=2.31.0
 pytesseract>=0.3.10
 playwright==1.56.0
 cryptography>=44.0.0
+beautifulsoup4>=4.12.0
