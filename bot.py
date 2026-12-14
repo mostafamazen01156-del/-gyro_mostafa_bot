@@ -45,6 +45,7 @@ from research_tools import search_web
 from dev_lab import inspect_python_source
 from monitor_tools import health_snapshot
 from task_orchestrator import detect_task
+from smm_views import register as register_smm_views
 
 from admin import (
     admin_command,
@@ -947,6 +948,7 @@ def main():
         .pool_timeout(30)
         .build()
     )
+    register_smm_views(app)
 
     app.add_handler(MessageHandler(filters.ALL, user_guard), group=-1)
     app.add_handler(CommandHandler("start", start))
