@@ -31,6 +31,14 @@ from database import (
     register_user,
     save_message,
 )
+from task_router import (
+    extract_url,
+    is_github_repository_request,
+    is_image_followup,
+    should_open_browser,
+)
+from github_repo import download_github_repository, GitHubDownloadError
+
 from admin import (
     admin_command,
     ban_command,
@@ -471,6 +479,44 @@ async def process_ai_message(
                 pass
 
 
+async def handle_github_repository_request(message, user_id: int, request: str):
+    url = extract_url(request)
+    if not url:
+        await message.reply_text("ابعت رابط مستودع GitHub كامل يا boss man.")
+        return
+    status = await message.reply_text("📦 بفحص مستودع GitHub وبجهّز نسخة ZIP كاملة...")
+    temp_dir = None
+    try:
+        temp_dir, archive_path, repo_name, branch, file_count, size = await asyncio.to_thread(
+            download_github_repository, url
+        )
+        with open(archive_path, "rb") as archive:
+            await message.reply_document(
+                document=archive,
+                filename=os.path.basename(archive_path),
+                caption=(
+                    f"📦 نسخة المستودع: {repo_name}\n"
+                    f"الفرع: {branch}\n"
+                    f"عدد الملفات: {file_count}\n"
+                    "الأرشيف يحتوي ملفات المستودع كاملة، مش صور الصفحة."
+                ),
+                read_timeout=120,
+                write_timeout=120,
+                connect_timeout=30,
+            )
+        save_message(user_id, "user", "[طلب تنزيل مستودع GitHub] " + request[:3000])
+        save_message(user_id, "assistant", f"تم إرسال أرشيف {repo_name} وفيه {file_count} ملفًا.")
+        await status.edit_text("✅ تم تجهيز وإرسال ملفات المستودع يا boss man.")
+    except GitHubDownloadError as exc:
+        await status.edit_text("❌ " + str(exc))
+    except Exception:
+        logger.exception("GitHub repository download failed")
+        await status.edit_text("❌ حصل خطأ أثناء تنزيل المستودع أو إرساله. جرّب مرة تانية.")
+    finally:
+        if temp_dir:
+            shutil.rmtree(temp_dir, ignore_errors=True)
+
+
 async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
     message = update.effective_message
     if not message or not message.text:
@@ -489,46 +535,43 @@ async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await menu_command(update, context)
         return
 
-    if text:
-        user = update.effective_user
-        if user:
-            # Natural-language website browsing: a URL starts a browser session;
-            # later messages continue operating on that user's isolated session.
-            if text.startswith(("http://", "https://")) and is_tiktok_url(text.split()[0]):
-                return
-            import re
-            has_url = bool(re.search(r"https?://", text, re.I))
-            # Continue a browser session only when the new message clearly refers
-            # to the open site. A saved browser session must never hijack normal chat.
-            site_reference = bool(re.search(
-                r"(?:الموقع|الصفحة|الرابط|جواه|جواها|منه|منها|على الموقع|على الصفحة|"
-                r"github|جيت.?هاب|الريبو|repository|repo|الكود الموجود|اكواد الموقع|"
-                r"استخرج|نزّل|حمل|افتح|ادخل|خش على|اضغط|اضغطلي|لقطة شاشة|screenshot)",
-                text, re.I
-            ))
-            if has_url or (website_agent.has_session(user.id) and site_reference):
-                status = await message.reply_text("🌐 بفتح الموقع وبنفّذ طلبك...")
-                result = await website_agent.run(user.id, message, text)
-                save_message(user.id, "user", "[طلب تصفح] " + text[:3000])
-                save_message(user.id, "assistant", result[:12000])
-                try:
-                    await status.edit_text(result[:3900])
-                except Exception:
-                    await message.reply_text(result[:3900])
-                return
-            image_bytes = _get_recent_image(user.id)
-            summary_item = _IMAGE_SUMMARY.get(user.id)
-            if image_bytes and summary_item:
-                # Keep ordinary chat behavior; provide image details as optional context.
-                await process_ai_message(
-                    update, context, text, image_context=summary_item[0]
-                )
-                return
-            if image_bytes:
-                # The first message after an image becomes its initial instruction.
-                await handle_image_request(message, user.id, image_bytes, text)
-                return
-        await process_ai_message(update, context, text)
+    user = update.effective_user
+    if not user:
+        return
+
+    # Dedicated repository handling must run before the generic browser agent.
+    if is_github_repository_request(text):
+        await handle_github_repository_request(message, user.id, text)
+        return
+
+    if text.startswith(("http://", "https://")) and is_tiktok_url(text.split()[0]):
+        return
+
+    # A saved browser session is context only, never a reason to hijack normal chat.
+    if should_open_browser(text, has_session=website_agent.has_session(user.id)):
+        status = await message.reply_text("🌐 بفتح الموقع وبنفّذ طلبك...")
+        result = await website_agent.run(user.id, message, text)
+        save_message(user.id, "user", "[طلب تصفح] " + text[:3000])
+        save_message(user.id, "assistant", result[:12000])
+        try:
+            await status.edit_text(result[:3900])
+        except Exception:
+            await message.reply_text(result[:3900])
+        return
+
+    # Only attach the previous image when the new message clearly refers to it.
+    image_bytes = _get_recent_image(user.id)
+    summary_item = _IMAGE_SUMMARY.get(user.id)
+    if image_bytes and is_image_followup(text):
+        if summary_item:
+            await process_ai_message(
+                update, context, text, image_context=summary_item[0]
+            )
+        else:
+            await handle_image_request(message, user.id, image_bytes, text)
+        return
+
+    await process_ai_message(update, context, text)
 
 
 async def image_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
