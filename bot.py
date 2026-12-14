@@ -498,7 +498,15 @@ async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 return
             import re
             has_url = bool(re.search(r"https?://", text, re.I))
-            if has_url or website_agent.has_session(user.id):
+            # Continue a browser session only when the new message clearly refers
+            # to the open site. A saved browser session must never hijack normal chat.
+            site_reference = bool(re.search(
+                r"(?:الموقع|الصفحة|الرابط|جواه|جواها|منه|منها|على الموقع|على الصفحة|"
+                r"github|جيت.?هاب|الريبو|repository|repo|الكود الموجود|اكواد الموقع|"
+                r"استخرج|نزّل|حمل|افتح|ادخل|خش على|اضغط|اضغطلي|لقطة شاشة|screenshot)",
+                text, re.I
+            ))
+            if has_url or (website_agent.has_session(user.id) and site_reference):
                 status = await message.reply_text("🌐 بفتح الموقع وبنفّذ طلبك...")
                 result = await website_agent.run(user.id, message, text)
                 save_message(user.id, "user", "[طلب تصفح] " + text[:3000])
