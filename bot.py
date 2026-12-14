@@ -17,7 +17,8 @@ from telegram.ext import (
     filters,
 )
 
-from config import BOT_TOKEN, MAX_MESSAGE_LENGTH
+from config import BOT_TOKEN, MAX_MESSAGE_LENGTH, DATABASE_PATH
+from feature_suite import audit_python_source, database_health
 from ai_engine import ask_ai
 from website_agent import website_agent
 from image_tools import analyze_image_async, edit_image_local_async, is_image_edit_request
@@ -371,6 +372,7 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "📚 أوامر MOSTAFA AI:\n"
             "/start /help /menu /status /health /search QUERY /pycheck CODE /reset /trig /ytmoney\n"
             "/code /debug /explain /optimize /review /build\n"
+            "/translate LANG TEXT /security PYTHON_CODE /db /analyze URL\n"
             "أرسل صورة لتحليلها وقراءة النص الموجود فيها.\n"
             "/tiktok LINK\n"
             "/admin /stats /ban USER_ID /unban USER_ID (للمالك فقط)"
@@ -564,6 +566,99 @@ async def document_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await status.edit_text("❌ تعذر فحص الملف: " + str(exc)[:700])
     finally:
         shutil.rmtree(temp_dir, ignore_errors=True)
+
+
+async def translate_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    message = update.effective_message
+    if not message:
+        return
+    request = " ".join(context.args).strip()
+    if not request:
+        await message.reply_text("الاستخدام: /translate اللغة ثم النص\nمثال: /translate English صباح الخير")
+        return
+    status = await message.reply_text("🌍 بترجم طلبك...")
+    try:
+        answer = await ask_ai(
+            "ترجم النص التالي إلى اللغة المطلوبة. أخرج الترجمة فقط، وحافظ على المعنى والنبرة والتنسيق. "
+            "لو لم تُذكر لغة هدف فحددها من السياق واطلب توضيحًا عند الضرورة.\n\n" + request,
+            get_history(update.effective_user.id) if update.effective_user else [],
+            task_type="translation",
+            user_id=update.effective_user.id if update.effective_user else None,
+        )
+        answer = (answer or "تعذرت الترجمة حاليًا.")[:3900]
+        await status.edit_text(answer)
+        if update.effective_user:
+            save_message(update.effective_user.id, "user", "[ترجمة] " + request)
+            save_message(update.effective_user.id, "assistant", answer)
+    except Exception:
+        logger.exception("Translation failed")
+        await status.edit_text("❌ الترجمة غير متاحة حاليًا. حاول مرة أخرى.")
+
+
+async def security_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    message = update.effective_message
+    if not message:
+        return
+    source = " ".join(context.args).strip()
+    if not source:
+        await message.reply_text("استخدم /security ثم الصق كود Python لفحصه. الفحص ثابت ولا يشغّل الكود.")
+        return
+    result = audit_python_source(source)
+    if not result["ok"]:
+        await message.reply_text("❌ خطأ تركيب Python: " + result["syntax_error"])
+        return
+    findings = result["findings"]
+    if not findings:
+        await message.reply_text("✅ لم تظهر مؤشرات المخاطر المحددة في الفحص الثابت. ده مش ضمانًا لخلو الكود من الثغرات.")
+        return
+    lines = ["🛡️ SECURITY SCAN — مراجعة ثابتة غير تنفيذية"]
+    for item in findings[:25]:
+        lines.append(f"• {item['severity'].upper()} | سطر {item['line']}: {item['issue']}")
+    lines.append("\nراجع كل نتيجة يدويًا؛ قد تكون بعض المؤشرات استخدامات مشروعة.")
+    await message.reply_text("\n".join(lines)[:3900])
+
+
+async def database_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    message = update.effective_message
+    user = update.effective_user
+    if not message:
+        return
+    if not user or not is_admin(user.id):
+        await message.reply_text("الأمر متاح للمالك فقط.")
+        return
+    try:
+        result = await asyncio.to_thread(database_health, DATABASE_PATH)
+        if not result["exists"]:
+            await message.reply_text("قاعدة البيانات لم تُنشأ بعد: " + result["path"])
+            return
+        tables = "\n".join("• " + name for name in result["tables"]) or "لا توجد جداول"
+        await message.reply_text(
+            "🗄️ DATABASE MANAGER — فحص آمن للقراءة فقط\n"
+            f"المسار: {result['path']}\n"
+            f"سلامة SQLite: {result['integrity']}\n"
+            f"الجداول:\n{tables}"
+        )
+    except Exception:
+        logger.exception("Database diagnostics failed")
+        await message.reply_text("❌ تعذر فحص قاعدة البيانات.")
+
+
+async def analyze_website_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    message = update.effective_message
+    user = update.effective_user
+    if not message or not user:
+        return
+    request = " ".join(context.args).strip()
+    if not request.startswith(("http://", "https://")):
+        await message.reply_text("الاستخدام: /analyze https://example.com")
+        return
+    status = await message.reply_text("🔎 بفحص الموقع العام...")
+    try:
+        result = await website_agent.run(user.id, message, "افتح الرابط واستخرج عنوان الموقع ومحتوى الصفحة ولخص التقنيات والمعلومات الظاهرة دون تسجيل دخول أو إرسال نماذج: " + request)
+        await status.edit_text(result[:3900])
+    except Exception:
+        logger.exception("Website analysis failed")
+        await status.edit_text("❌ تعذر تحليل الموقع حاليًا.")
 
 
 async def health_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -828,6 +923,10 @@ def main():
     app.add_handler(CommandHandler("monitor", health_command))
     app.add_handler(CommandHandler("pycheck", pycheck_command))
     app.add_handler(CommandHandler("search", research_command))
+    app.add_handler(CommandHandler("translate", translate_command))
+    app.add_handler(CommandHandler("security", security_command))
+    app.add_handler(CommandHandler("db", database_command))
+    app.add_handler(CommandHandler("analyze", analyze_website_command))
     app.add_handler(CommandHandler("reset", reset))
     app.add_handler(CommandHandler("tiktok", tiktok_command))
     app.add_handler(CommandHandler("trig", trig_command))
