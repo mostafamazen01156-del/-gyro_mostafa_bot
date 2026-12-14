@@ -56,12 +56,11 @@ def should_open_browser(text, has_session=False):
 
 
 def is_image_followup(text):
-    """Avoid treating an unrelated next message as an instruction about the last image."""
+    """Only attach recent image context when the wording points back to that image."""
     return bool(re.search(
-        r"(?:الصورة|الصوره|الصورة دي|الصوره دي|في الصورة|في الصوره|"
-        r"الصورة السابقة|الصوره السابقه|اللي في الصورة|اللي في الصوره|"
-        r"عدّل|عدل|احذف|امسح|شيل|غير|غيّر|قص|كبّر|صغّر|"
-        r"ترجم|اقرأ|اقرا|حلل|اشرح|استخرج|"
-        r"this image|the image|in the picture|edit the image|remove|erase|crop|translate)",
+        r"(?:الصورة|الصوره|فيها|منها|اعملها|خليها|عدلها|عدّلها|"
+        r"احذفها|امسحها|شيلها|غيرها|غيّرها|قصها|كبرها|كبّرها|صغرها|صغّرها|"
+        r"ترجمها|اقرأها|اقراها|حللها|اشرحها|"
+        r"this image|the image|in the picture|edit the image|remove .* image|crop .* image|translate .* image)",
         text or "", re.I
     ))
