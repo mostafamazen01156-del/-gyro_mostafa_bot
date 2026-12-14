@@ -21,7 +21,11 @@ class GitHubArchivePartsTests(unittest.TestCase):
                 github_repo.TELEGRAM_SAFE_PART_BYTES = previous_limit
 
             self.assertEqual(len(parts), 4)
-            rebuilt = b"".join(open(path, "rb").read() for path in parts)
+            chunks = []
+            for path in parts:
+                with open(path, "rb") as part:
+                    chunks.append(part.read())
+            rebuilt = b"".join(chunks)
             self.assertEqual(rebuilt, original)
 
 
