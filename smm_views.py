@@ -36,16 +36,28 @@ def _is_owner(update: Update) -> bool:
 
 
 def _post_order(link: str, quantity: int) -> dict:
+    key = os.environ["SMM_API_KEY"].strip().strip("'\"")
     data = {
-        "key": os.environ["SMM_API_KEY"],
+        "key": key,
         "action": "add",
         "service": SERVICE_ID,
         "link": link,
         "quantity": quantity,
     }
-    response = requests.post(API_URL, data=data, timeout=30)
-    response.raise_for_status()
-    return response.json()
+    response = requests.post(
+        API_URL,
+        data=data,
+        headers={"User-Agent": "Mozilla/5.0 (compatible; MostafaBot/1.0)"},
+        timeout=30,
+    )
+    try:
+        result = response.json()
+    except ValueError:
+        body = (response.text or "").strip().replace("\n", " ")[:200]
+        result = {"error": f"HTTP {response.status_code}: {body}"}
+    if isinstance(result, dict) and "error" in result:
+        result["key_length"] = len(key)  # طول المفتاح بس، مش قيمته
+    return result
 
 
 def _qty_keyboard() -> InlineKeyboardMarkup:
