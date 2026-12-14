@@ -2,7 +2,7 @@
 import os, shutil, time
 
 def health_snapshot():
-    data={"uptime_seconds":int(time.monotonic()),"disk_free_bytes":shutil.disk_usage(".").free,
+    data={"disk_free_bytes":shutil.disk_usage(".").free,
           "process_id":os.getpid()}
     try:
         import psutil
