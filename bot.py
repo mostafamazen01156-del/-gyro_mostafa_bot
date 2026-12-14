@@ -21,6 +21,7 @@ from config import BOT_TOKEN, MAX_MESSAGE_LENGTH
 from ai_engine import ask_ai
 from image_tools import analyze_image_async, edit_image_local_async, is_image_edit_request
 from tiktok_downloader import download_tiktok_video
+from altify_tools import triangle_results, youtube_estimate
 from database import (
     clear_history,
     get_history,
@@ -223,16 +224,15 @@ MENU_PANELS = {
     ),
     "altify": (
         "🧩 ALTIFY TOOLS — SOURCE CATALOG\n\n"
-        "المصدر: Altify-Developing-Main (247 ملفًا في المستودع وقت المراجعة).\n"
-        "المشروع الأصلي يحتوي أدوات ويب وملفات HTML/CSS/JS وPHP وPython وJava وC# وملفات ZIP.\n\n"
-        "أدوات ويب معلنة في README الأصلي:\n"
-        "• Trigonometry Calculator\n"
-        "• YouTube Monetization Calculator\n"
-        "• Wheel of Names\n"
-        "• URL Shortener\n\n"
-        "المصدر الكامل: https://github.com/Altify-Developing/Altify-Developing-Main\n"
-        "تفاصيل الاستيراد والترخيص داخل third_party/altify/.\n\n"
-        "ملاحظة: دي قائمة مصدر، مش تشغيل تلقائي لكل سكربت. المشروع الأصلي متعدد اللغات ومش حزمة Python واحدة."
+        "المصدر: Altify-Developing-Main.\n"
+        "الحاسبات الآمنة المنقولة للبوت:\n"
+        "• /trig OPPOSITE HYPOTENUSE ADJACENT — حاسبة مثلث قائم.\n"
+        "• /ytmoney VIEWS MONEY [online|finance|other|cooking|tech] — تقدير أرباح يوتيوب.\n\n"
+        "مثال: /trig 3 5 4\n"
+        "مثال: /ytmoney 100000 100 other\n\n"
+        "باقي المستودع متعدد اللغات ويحتوي تطبيقات ويب وملفات ZIP وأدوات تحتاج مراجعة وترحيلًا منفصلًا.\n"
+        "المصدر: https://github.com/Altify-Developing/Altify-Developing-Main\n"
+        "تفاصيل الاستيراد والترخيص داخل third_party/altify/."
     ),
 }
 
@@ -265,6 +265,53 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         [InlineKeyboardButton("⬅️ رجوع للقائمة", callback_data="menu:home")]
     ])
     await query.edit_message_text(MENU_PANELS[section], reply_markup=keyboard)
+
+
+async def trig_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    message = update.effective_message
+    if not message:
+        return
+    if len(context.args) != 3:
+        await message.reply_text("الاستخدام: /trig OPPOSITE HYPOTENUSE ADJACENT\\nمثال: /trig 3 5 4")
+        return
+    try:
+        result = triangle_results(*context.args)
+    except ValueError as exc:
+        await message.reply_text(f"❌ {exc}")
+        return
+    await message.reply_text(
+        "📐 ALTIFY — TRIG CALCULATOR\\n"
+        f"sin θ = {result['sin']:.6f}\\n"
+        f"cos θ = {result['cos']:.6f}\\n"
+        f"tan θ = {result['tan']:.6f}"
+    )
+
+
+async def ytmoney_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    message = update.effective_message
+    if not message:
+        return
+    if len(context.args) not in (2, 3):
+        await message.reply_text(
+            "الاستخدام: /ytmoney VIEWS MONEY [CATEGORY]\\n"
+            "الفئات: online, finance, other, cooking, tech\\n"
+            "مثال: /ytmoney 100000 100 other"
+        )
+        return
+    category = context.args[2] if len(context.args) == 3 else "other"
+    try:
+        result = youtube_estimate(context.args[0], context.args[1], category)
+    except ValueError as exc:
+        await message.reply_text(f"❌ {exc}")
+        return
+    await message.reply_text(
+        "💰 ALTIFY — YOUTUBE ESTIMATE\\n"
+        f"الفئة: {result['category']}\\n"
+        f"المعدل المستخدم: ${result['rate']:.5f} لكل مشاهدة\\n"
+        f"الأرباح التقديرية: ${result['estimated_revenue']:.2f}\\n"
+        f"المشاهدات المطلوبة للهدف: {result['views_needed']:,.0f}\\n\\n"
+        "تقدير تقريبي مبني على معدلات المشروع الأصلي، وليس ضمانًا لأرباح فعلية."
+    )
 
 
 async def typing_indicator(context: ContextTypes.DEFAULT_TYPE, chat_id: int, stop_event: asyncio.Event):
@@ -593,6 +640,8 @@ def main():
     app.add_handler(CommandHandler("status", status_command))
     app.add_handler(CommandHandler("reset", reset))
     app.add_handler(CommandHandler("tiktok", tiktok_command))
+    app.add_handler(CommandHandler("trig", trig_command))
+    app.add_handler(CommandHandler("ytmoney", ytmoney_command))
     app.add_handler(MessageHandler(filters.PHOTO | filters.Document.IMAGE, image_message))
     app.add_handler(MessageHandler(filters.TEXT & filters.Regex(r"^https?://(?:www\.)?(?:tiktok\.com|vm\.tiktok\.com|vt\.tiktok\.com)/"), tiktok_link_message))
     for command in ("code", "debug", "explain", "optimize", "review", "build"):
