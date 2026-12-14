@@ -214,7 +214,7 @@ MENU_PANELS = {
         "/start — البداية\n/help — المساعدة\n/menu — القائمة\n"
         "/code — كتابة كود\n/debug — تصحيح خطأ\n/explain — شرح\n"
         "/optimize — تحسين\n/review — مراجعة\n/build — تخطيط وبناء\n"
-        "/status — حالة البوت\n/reset — مسح ذاكرتك\n/tiktok — تحميل فيديو تيك توك\n/trig — حاسبة المثلثات\n/ytmoney — حاسبة أرباح يوتيوب"
+        "/status — حالة البوت\n/health — فحص موارد التشغيل\n/search — بحث ويب بالمصادر\n/pycheck — فحص تركيب Python\n/reset — مسح ذاكرتك\n/tiktok — تحميل فيديو تيك توك\n/trig — حاسبة المثلثات\n/ytmoney — حاسبة أرباح يوتيوب"
     ),
     "settings": (
         "⚙️ SETTINGS\n\n"
@@ -585,10 +585,7 @@ async def health_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await message.reply_text("تعذر قراءة حالة العملية حاليًا.")
 
 
-async def pycheck_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    message = update.effective_message
-    if not message: return
-    source = " ".join(context.args).strip()
+async def send_pycheck_result(message, source):
     if not source:
         await message.reply_text("استخدم: /pycheck ثم الصق كود Python بعد الأمر."); return
     try:
@@ -601,16 +598,22 @@ async def pycheck_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     except ValueError as exc: await message.reply_text("❌ " + str(exc))
 
 
+async def pycheck_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    message = update.effective_message
+    if message:
+        await send_pycheck_result(message, " ".join(context.args).strip())
+
+
 async def perform_research(message, update, context, query):
     if not query:
         await message.reply_text("استخدم: /search موضوع البحث"); return
     status = await message.reply_text("🔎 بدور على مصادر...")
     try:
         results = await asyncio.to_thread(search_web, query)
-        source_text = "\\n\\n".join(f"{i}. {x['title']}\\n{x['snippet']}\\n{x['url']}" for i,x in enumerate(results,1))
+        source_text = "\n\n".join(f"{i}. {x['title']}\n{x['snippet']}\n{x['url']}" for i,x in enumerate(results,1))
         prompt = ("لخّص نتائج البحث التالية بالعربية، فرّق بين الحقائق والاستنتاجات، "
-                  "ولا تضف معلومات غير موجودة. أدرج روابط المصادر كما هي.\\n\\n"
-                  f"موضوع البحث: {query}\\n\\n{source_text}")
+                  "ولا تضف معلومات غير موجودة. أدرج روابط المصادر كما هي.\n\n"
+                  f"موضوع البحث: {query}\n\n{source_text}")
         await status.delete()
         await process_ai_message(update, context, prompt, task_type="research")
     except Exception as exc:
@@ -652,8 +655,7 @@ async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if task["kind"] == "health":
             await health_command(update, context); return
         if task["kind"] == "pycheck":
-            context.args = task["query"].split() if task["query"] else []
-            await pycheck_command(update, context); return
+            await send_pycheck_result(message, task["query"]); return
         if task["kind"] == "search":
             await perform_research(message, update, context, task["query"]); return
 
