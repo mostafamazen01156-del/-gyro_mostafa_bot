@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - integration/altify-safe-import
+      - feature/mostafa-ai-suite
   pull_request:
     branches:
       - main
