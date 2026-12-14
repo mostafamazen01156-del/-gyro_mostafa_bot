@@ -159,6 +159,9 @@ class WebsiteAgent:
         except Exception:
             return {"actions": [], "reply": "ملقتش خطة تنفيذ مفهومة وآمنة. وضّحلي المطلوب."}
 
+    def has_session(self, user_id):
+        return bool(_load_state(user_id)) or user_id in self.contexts
+
     async def run(self, user_id, message, request):
         url = _extract_url(request)
         page = await self._ensure(user_id)
