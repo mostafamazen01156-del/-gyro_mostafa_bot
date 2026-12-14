@@ -494,7 +494,7 @@ async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if user:
             # Natural-language website browsing: a URL starts a browser session;
             # later messages continue operating on that user's isolated session.
-            if is_tiktok_url(text.split()[0]) if text.startswith(("http://", "https://")) else False:
+            if text.startswith(("http://", "https://")) and is_tiktok_url(text.split()[0]):
                 return
             import re
             has_url = bool(re.search(r"https?://", text, re.I))
