@@ -2,6 +2,7 @@ import asyncio
 import ipaddress
 import json
 import logging
+import os
 import re
 import socket
 import sqlite3
@@ -25,7 +26,9 @@ def _cipher():
 
 
 def _db():
-    conn = sqlite3.connect(DATABASE_PATH, timeout=30)
+    db_path = os.getenv("WEBSITE_SESSIONS_DB", "/data/website_sessions.db")
+    os.makedirs(os.path.dirname(db_path) or ".", exist_ok=True)
+    conn = sqlite3.connect(db_path, timeout=30)
     conn.execute("""CREATE TABLE IF NOT EXISTS website_sessions (
         user_id INTEGER PRIMARY KEY, state BLOB NOT NULL,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
