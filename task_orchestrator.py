@@ -3,7 +3,7 @@ import re
 
 _SEARCH = re.compile(r"(?:ابحث\s+عن|دورلي\s+على|دور\s+على|هات\s+مصادر|اعمل\s+بحث|search\s+for|research\s+)", re.I)
 _HEALTH = re.compile(r"^(?:/health|/monitor|/healthcheck)\b", re.I)
-_PYCHECK = re.compile(r"^(?:/pycheck|/checkpython)\\b", re.I)
+_PYCHECK = re.compile(r"^(?:/pycheck|/checkpython)\b", re.I)
 
 def detect_task(text):
     text=(text or "").strip()
