@@ -34,6 +34,7 @@ class TaskRouterTests(unittest.TestCase):
 
     def test_unrelated_text_is_not_image_followup(self):
         self.assertFalse(is_image_followup("اشرحلي درس الجبر"))
+        self.assertFalse(is_image_followup("ترجملي الجملة دي"))
         self.assertTrue(is_image_followup("احذف الشخص اللي في الصورة"))
 
 
