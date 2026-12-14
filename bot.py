@@ -369,7 +369,7 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if message:
         await message.reply_text(
             "📚 أوامر MOSTAFA AI:\n"
-            "/start /help /menu /status /reset /trig /ytmoney\n"
+            "/start /help /menu /status /health /search QUERY /pycheck CODE /reset /trig /ytmoney\n"
             "/code /debug /explain /optimize /review /build\n"
             "أرسل صورة لتحليلها وقراءة النص الموجود فيها.\n"
             "/tiktok LINK\n"
@@ -556,7 +556,7 @@ async def document_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             data["text"] = ("نجاح فحص Python: " if check["ok"] else "خطأ Python: ") + check["message"] + "\n\n" + data["text"]
         prompt = (f"المستخدم أرسل الملف {data['name']} من النوع {data['kind']}. حلل محتواه حسب طلبه، "
                   "وإن لم يكتب طلبًا فقدم ملخصًا مفيدًا. لا تدّعِ تشغيل الملف أو تعديله.\n\n"
-                  + (message.caption or "لخّص الملف واشرح محتواه.") + "\n\nمحتوى الملف:\n" + data.get("text", ""))
+                  + (message.caption or "لخّص الملف واشرح محتواه.") + "\n\nمحتوى الملف:\n" + data.get("text", "")[:7000])
         await status.delete()
         await process_ai_message(update, context, prompt, task_type="file_analysis")
     except Exception as exc:
@@ -601,24 +601,27 @@ async def pycheck_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     except ValueError as exc: await message.reply_text("❌ " + str(exc))
 
 
-async def research_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    message = update.effective_message
-    if not message: return
-    query = " ".join(context.args).strip()
+async def perform_research(message, update, context, query):
     if not query:
         await message.reply_text("استخدم: /search موضوع البحث"); return
     status = await message.reply_text("🔎 بدور على مصادر...")
     try:
         results = await asyncio.to_thread(search_web, query)
-        source_text = "\n\n".join(f"{i}. {x['title']}\n{x['snippet']}\n{x['url']}" for i,x in enumerate(results,1))
+        source_text = "\\n\\n".join(f"{i}. {x['title']}\\n{x['snippet']}\\n{x['url']}" for i,x in enumerate(results,1))
         prompt = ("لخّص نتائج البحث التالية بالعربية، فرّق بين الحقائق والاستنتاجات، "
-                  "ولا تضف معلومات غير موجودة. أدرج روابط المصادر كما هي.\n\n"
-                  f"موضوع البحث: {query}\n\n{source_text}")
+                  "ولا تضف معلومات غير موجودة. أدرج روابط المصادر كما هي.\\n\\n"
+                  f"موضوع البحث: {query}\\n\\n{source_text}")
         await status.delete()
         await process_ai_message(update, context, prompt, task_type="research")
     except Exception as exc:
         logger.exception("Research search failed")
         await status.edit_text("❌ البحث غير متاح حاليًا: " + str(exc)[:500])
+
+
+async def research_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    message = update.effective_message
+    if message:
+        await perform_research(message, update, context, " ".join(context.args).strip())
 
 
 async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -652,8 +655,7 @@ async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
             context.args = task["query"].split() if task["query"] else []
             await pycheck_command(update, context); return
         if task["kind"] == "search":
-            context.args = [task["query"]] if task["query"] else []
-            await research_command(update, context); return
+            await perform_research(message, update, context, task["query"]); return
 
     # Dedicated repository handling must run before the generic browser agent.
     if is_github_repository_request(text):
