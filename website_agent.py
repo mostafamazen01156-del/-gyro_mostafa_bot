@@ -252,11 +252,13 @@ class WebsiteAgent:
                     summary += "\n\nالمحتوى المستخرج:\n" + "\n\n".join(outputs)[:12000]
                 if plan.get("reply"):
                     summary += "\n\n" + str(plan["reply"])[:1000]
-                try:
-                    shot = await page.screenshot(full_page=False, type="png")
-                    await message.reply_photo(photo=shot, caption="لقطة من الصفحة الحالية")
-                except Exception:
-                    log.exception("Website screenshot failed")
+                # Screenshots are opt-in; never attach an unsolicited image.
+                if re.search(r"(?:صوّر|صورلي|لقطة شاشة|سكرين.?شوت|screenshot|screencap)", request, re.I):
+                    try:
+                        shot = await page.screenshot(full_page=False, type="png")
+                        await message.reply_photo(photo=shot, caption="لقطة من الصفحة الحالية")
+                    except Exception:
+                        log.exception("Website screenshot failed")
                 return summary[:3500]
             except PlaywrightTimeoutError:
                 return "الموقع اتأخر في الاستجابة. جرّب طلب أبسط أو ابعتلي الرابط تاني."
