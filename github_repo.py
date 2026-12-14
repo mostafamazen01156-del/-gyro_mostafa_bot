@@ -9,7 +9,7 @@ from urllib.parse import quote, urlparse
 import requests
 
 
-MAX_ARCHIVE_BYTES = 47 * 1024 * 1024
+TELEGRAM_SAFE_PART_BYTES = 45 * 1024 * 1024
 API_HEADERS = {
     "Accept": "application/vnd.github+json",
     "User-Agent": "MOSTAFA-AI-Telegram-Bot/1.0",
@@ -72,16 +72,11 @@ def download_github_repository(url):
                 raise GitHubDownloadError("الفرع المطلوب مش موجود في المستودع.")
             if not download.ok:
                 raise GitHubDownloadError(f"فشل تنزيل المستودع (HTTP {download.status_code}).")
-            length = download.headers.get("Content-Length")
-            if length and int(length) > MAX_ARCHIVE_BYTES:
-                raise GitHubDownloadError("حجم المستودع أكبر من حد الإرسال الحالي (47 ميجابايت).")
             with open(archive_path, "wb") as output:
-                for chunk in download.iter_content(1024 * 128):
+                for chunk in download.iter_content(1024 * 512):
                     if not chunk:
                         continue
                     total += len(chunk)
-                    if total > MAX_ARCHIVE_BYTES:
-                        raise GitHubDownloadError("حجم المستودع أكبر من حد الإرسال الحالي (47 ميجابايت).")
                     output.write(chunk)
 
         with zipfile.ZipFile(archive_path, "r") as archive:
@@ -92,3 +87,21 @@ def download_github_repository(url):
     except Exception:
         shutil.rmtree(temp_dir, ignore_errors=True)
         raise
+
+
+
+def split_archive_for_telegram(archive_path, output_dir):
+    """Split a large ZIP into Telegram-safe binary parts without a total-size cap."""
+    part_paths = []
+    part_number = 1
+    with open(archive_path, "rb") as source:
+        while True:
+            chunk = source.read(TELEGRAM_SAFE_PART_BYTES)
+            if not chunk:
+                break
+            part_path = os.path.join(output_dir, f"{os.path.basename(archive_path)}.part{part_number:03d}")
+            with open(part_path, "wb") as part:
+                part.write(chunk)
+            part_paths.append(part_path)
+            part_number += 1
+    return part_paths
