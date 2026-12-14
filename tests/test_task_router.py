@@ -14,6 +14,7 @@ class TaskRouterTests(unittest.TestCase):
 
     def test_url_without_action_is_not_browser_task(self):
         self.assertFalse(should_open_browser("https://example.com", has_session=False))
+        self.assertFalse(should_open_browser("https://example.com/download", has_session=False))
 
     def test_explicit_website_action_is_routed(self):
         self.assertTrue(should_open_browser(
