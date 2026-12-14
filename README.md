@@ -115,3 +115,12 @@ Version: 1.5.0
 The owner-only `/stats` dashboard reports registered users, banned users, saved messages, AI request success/failure counts, success rate, average latency, model usage, token counts, and provider-reported costs. Request telemetry stores operational metadata only; it does not store prompts or generated answers. Cost fields may remain zero when the upstream provider does not return cost metadata, so OpenRouter's dashboard remains authoritative.
 
 The AI prompt explicitly supports benign cybersecurity learning and authorized lab practice. It still does not provide credential theft or unauthorized access instructions. No prompt can guarantee that every third-party model response will be perfect; model behavior and availability vary by provider.
+
+
+## Added practical tools
+
+- `/search QUERY` — public web search and source-linked summaries (best-effort DuckDuckGo availability).
+- `/health` — read-only process, CPU, RAM and disk snapshot when psutil is available.
+- `/pycheck CODE` — parse and compile-check Python syntax without executing submitted code.
+- Upload PDF, DOCX, XLSX, CSV, text, source-code or ZIP files to extract and summarize their contents. Upload limit: 20 MB.
+- Explicit task dispatch routes recognized research, health and Python-check requests while ordinary chat stays on the existing AI path.
