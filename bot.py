@@ -37,7 +37,7 @@ from task_router import (
     is_image_followup,
     should_open_browser,
 )
-from github_repo import download_github_repository, GitHubDownloadError
+from github_repo import download_github_repository, split_archive_for_telegram, GitHubDownloadError
 
 from admin import (
     admin_command,
@@ -490,23 +490,36 @@ async def handle_github_repository_request(message, user_id: int, request: str):
         temp_dir, archive_path, repo_name, branch, file_count, size = await asyncio.to_thread(
             download_github_repository, url
         )
-        with open(archive_path, "rb") as archive:
-            await message.reply_document(
-                document=archive,
-                filename=os.path.basename(archive_path),
-                caption=(
-                    f"📦 نسخة المستودع: {repo_name}\n"
-                    f"الفرع: {branch}\n"
-                    f"عدد الملفات: {file_count}\n"
-                    "الأرشيف يحتوي ملفات المستودع كاملة، مش صور الصفحة."
-                ),
-                read_timeout=120,
-                write_timeout=120,
-                connect_timeout=30,
-            )
+        part_paths = await asyncio.to_thread(
+            split_archive_for_telegram, archive_path, temp_dir
+        )
+        total_parts = len(part_paths)
+        for index, part_path in enumerate(part_paths, start=1):
+            with open(part_path, "rb") as part:
+                await message.reply_document(
+                    document=part,
+                    filename=os.path.basename(part_path),
+                    caption=(
+                        f"📦 المستودع: {repo_name}\n"
+                        f"الفرع: {branch}\n"
+                        f"الملفات داخل الأرشيف الأصلي: {file_count}\n"
+                        f"الجزء {index} من {total_parts}\n"
+                        "دي أجزاء ZIP بالترتيب؛ احتفظ بكل الأجزاء لإعادة تجميع الأرشيف."
+                        if total_parts > 1 else
+                        f"📦 نسخة المستودع: {repo_name}\n"
+                        f"الفرع: {branch}\n"
+                        f"عدد الملفات: {file_count}\n"
+                        "الأرشيف يحتوي ملفات المستودع كاملة."
+                    ),
+                    read_timeout=300,
+                    write_timeout=300,
+                    connect_timeout=60,
+                )
         save_message(user_id, "user", "[طلب تنزيل مستودع GitHub] " + request[:3000])
-        save_message(user_id, "assistant", f"تم إرسال أرشيف {repo_name} وفيه {file_count} ملفًا.")
-        await status.edit_text("✅ تم تجهيز وإرسال ملفات المستودع يا boss man.")
+        save_message(user_id, "assistant", f"تم إرسال أرشيف {repo_name} في {total_parts} جزءًا ويحتوي {file_count} ملفًا.")
+        await status.edit_text(
+            f"✅ تم إرسال المستودع كاملًا في {total_parts} جزء يا boss man."
+        )
     except GitHubDownloadError as exc:
         await status.edit_text("❌ " + str(exc))
     except Exception:
