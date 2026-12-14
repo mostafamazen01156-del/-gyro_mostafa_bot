@@ -199,7 +199,7 @@ MENU_PANELS = {
         "/start — البداية\n/help — المساعدة\n/menu — القائمة\n"
         "/code — كتابة كود\n/debug — تصحيح خطأ\n/explain — شرح\n"
         "/optimize — تحسين\n/review — مراجعة\n/build — تخطيط وبناء\n"
-        "/status — حالة البوت\n/reset — مسح ذاكرتك\n/tiktok — تحميل فيديو تيك توك"
+        "/status — حالة البوت\n/reset — مسح ذاكرتك\n/tiktok — تحميل فيديو تيك توك\n/trig — حاسبة المثلثات\n/ytmoney — حاسبة أرباح يوتيوب"
     ),
     "settings": (
         "⚙️ SETTINGS\n\n"
@@ -272,7 +272,7 @@ async def trig_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not message:
         return
     if len(context.args) != 3:
-        await message.reply_text("الاستخدام: /trig OPPOSITE HYPOTENUSE ADJACENT\\nمثال: /trig 3 5 4")
+        await message.reply_text("الاستخدام: /trig OPPOSITE HYPOTENUSE ADJACENT\nمثال: /trig 3 5 4")
         return
     try:
         result = triangle_results(*context.args)
@@ -280,9 +280,9 @@ async def trig_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await message.reply_text(f"❌ {exc}")
         return
     await message.reply_text(
-        "📐 ALTIFY — TRIG CALCULATOR\\n"
-        f"sin θ = {result['sin']:.6f}\\n"
-        f"cos θ = {result['cos']:.6f}\\n"
+        "📐 ALTIFY — TRIG CALCULATOR\n"
+        f"sin θ = {result['sin']:.6f}\n"
+        f"cos θ = {result['cos']:.6f}\n"
         f"tan θ = {result['tan']:.6f}"
     )
 
@@ -293,8 +293,8 @@ async def ytmoney_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     if len(context.args) not in (2, 3):
         await message.reply_text(
-            "الاستخدام: /ytmoney VIEWS MONEY [CATEGORY]\\n"
-            "الفئات: online, finance, other, cooking, tech\\n"
+            "الاستخدام: /ytmoney VIEWS MONEY [CATEGORY]\n"
+            "الفئات: online, finance, other, cooking, tech\n"
             "مثال: /ytmoney 100000 100 other"
         )
         return
@@ -305,11 +305,11 @@ async def ytmoney_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await message.reply_text(f"❌ {exc}")
         return
     await message.reply_text(
-        "💰 ALTIFY — YOUTUBE ESTIMATE\\n"
-        f"الفئة: {result['category']}\\n"
-        f"المعدل المستخدم: ${result['rate']:.5f} لكل مشاهدة\\n"
-        f"الأرباح التقديرية: ${result['estimated_revenue']:.2f}\\n"
-        f"المشاهدات المطلوبة للهدف: {result['views_needed']:,.0f}\\n\\n"
+        "💰 ALTIFY — YOUTUBE ESTIMATE\n"
+        f"الفئة: {result['category']}\n"
+        f"المعدل المستخدم: ${result['rate']:.5f} لكل مشاهدة\n"
+        f"الأرباح التقديرية: ${result['estimated_revenue']:.2f}\n"
+        f"المشاهدات المطلوبة للهدف: {result['views_needed']:,.0f}\n\n"
         "تقدير تقريبي مبني على معدلات المشروع الأصلي، وليس ضمانًا لأرباح فعلية."
     )
 
@@ -354,7 +354,7 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if message:
         await message.reply_text(
             "📚 أوامر MOSTAFA AI:\n"
-            "/start /help /menu /status /reset\n"
+            "/start /help /menu /status /reset /trig /ytmoney\n"
             "/code /debug /explain /optimize /review /build\n"
             "أرسل صورة لتحليلها وقراءة النص الموجود فيها.\n"
             "/tiktok LINK\n"
