@@ -5,7 +5,8 @@
       "...",
       "tesseract-ocr",
       "tesseract-ocr-ara",
-      "tesseract-ocr-eng"
+      "tesseract-ocr-eng",
+      "chromium"
     ]
   }
 }
