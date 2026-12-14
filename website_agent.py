@@ -34,8 +34,11 @@ def _db():
 
 
 def _load_state(user_id):
-    with _db() as conn:
+    conn = _db()
+    try:
         row = conn.execute("SELECT state FROM website_sessions WHERE user_id=?", (user_id,)).fetchone()
+    finally:
+        conn.close()
     if not row:
         return None
     try:
@@ -47,12 +50,16 @@ def _load_state(user_id):
 
 def _save_state(user_id, state):
     encrypted = _cipher().encrypt(json.dumps(state).encode())
-    with _db() as conn:
+    conn = _db()
+    try:
         conn.execute(
             "INSERT INTO website_sessions(user_id,state,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) "
             "ON CONFLICT(user_id) DO UPDATE SET state=excluded.state,updated_at=CURRENT_TIMESTAMP",
             (user_id, encrypted),
         )
+        conn.commit()
+    finally:
+        conn.close()
 
 
 def _valid_public_url(url):
@@ -164,7 +171,11 @@ class WebsiteAgent:
 
     async def run(self, user_id, message, request):
         url = _extract_url(request)
-        page = await self._ensure(user_id)
+        try:
+            page = await self._ensure(user_id)
+        except Exception:
+            log.exception("Browser initialization failed")
+            return "المتصفح مش قادر يبدأ حاليًا. راجع تثبيت Chromium في الاستضافة وحاول تاني."
         async with self.locks[user_id]:
             if url:
                 if not _valid_public_url(url):
