@@ -373,6 +373,7 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "/start /help /menu /status /health /search QUERY /pycheck CODE /reset /trig /ytmoney\n"
             "/code /debug /explain /optimize /review /build\n"
             "/translate LANG TEXT /security PYTHON_CODE /db /analyze URL\n"
+            "أرسل رسالة صوتية لتفريغها إلى نص (يتطلب OPENAI_API_KEY).\n"
             "أرسل صورة لتحليلها وقراءة النص الموجود فيها.\n"
             "/tiktok LINK\n"
             "/admin /stats /ban USER_ID /unban USER_ID (للمالك فقط)"
@@ -566,6 +567,37 @@ async def document_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await status.edit_text("❌ تعذر فحص الملف: " + str(exc)[:700])
     finally:
         shutil.rmtree(temp_dir, ignore_errors=True)
+
+
+async def voice_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    message = update.effective_message
+    if not message or not update.effective_user or not message.voice:
+        return
+    api_key = os.getenv("OPENAI_API_KEY", "").strip()
+    if not api_key:
+        await message.reply_text("🎙️ استقبال الصوت موجود، لكن التفريغ يحتاج ضبط OPENAI_API_KEY في متغيرات الاستضافة. مفتاح OpenRouter الحالي لا يُستخدم تلقائيًا لخدمة Whisper.")
+        return
+    if message.voice.file_size and message.voice.file_size > 20 * 1024 * 1024:
+        await message.reply_text("حجم الرسالة الصوتية أكبر من 20 ميجابايت.")
+        return
+    status = await message.reply_text("🎙️ بفرّغ التسجيل الصوتي...")
+    try:
+        from io import BytesIO
+        from openai import AsyncOpenAI
+        telegram_file = await context.bot.get_file(message.voice.file_id)
+        audio = BytesIO(bytes(await telegram_file.download_as_bytearray()))
+        audio.name = "voice.ogg"
+        client = AsyncOpenAI(api_key=api_key, timeout=60.0)
+        transcript = await client.audio.transcriptions.create(model="whisper-1", file=audio, language="ar")
+        text = (getattr(transcript, "text", "") or "").strip()
+        if not text:
+            await status.edit_text("لم أتمكن من استخراج كلام واضح من التسجيل.")
+            return
+        await status.edit_text("📝 النص المستخرج:\n" + text[:3500])
+        save_message(update.effective_user.id, "user", "[رسالة صوتية] " + text[:8000])
+    except Exception:
+        logger.exception("Voice transcription failed")
+        await status.edit_text("❌ فشل تفريغ الصوت. راجع مفتاح OpenAI واتصال الخدمة وحاول تاني.")
 
 
 async def translate_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -931,6 +963,7 @@ def main():
     app.add_handler(CommandHandler("tiktok", tiktok_command))
     app.add_handler(CommandHandler("trig", trig_command))
     app.add_handler(CommandHandler("ytmoney", ytmoney_command))
+    app.add_handler(MessageHandler(filters.VOICE, voice_message))
     app.add_handler(MessageHandler(filters.PHOTO | filters.Document.IMAGE, image_message))
     app.add_handler(MessageHandler(filters.Document.ALL, document_message))
     app.add_handler(MessageHandler(filters.TEXT & filters.Regex(r"^https?://(?:www\.)?(?:tiktok\.com|vm\.tiktok\.com|vt\.tiktok\.com)/"), tiktok_link_message))
