@@ -24,7 +24,6 @@ from website_agent import website_agent
 from image_tools import analyze_image_async, edit_image_local_async, is_image_edit_request
 from tiktok_downloader import download_tiktok_video
 from altify_tools import triangle_results, youtube_estimate
-from smm_tools import quote_order, submit_order, SMMError
 from database import (
     clear_history,
     get_history,
@@ -284,118 +283,6 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await query.edit_message_text(MENU_PANELS[section], reply_markup=keyboard)
 
 
-
-
-# One-shot SMM panel helper. Orders require an owner-only confirmation.
-_SMM_PENDING = {}
-_SMM_PENDING_TTL = 5 * 60
-
-
-async def smm_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    message = update.effective_message
-    user = update.effective_user
-    if not message or not user:
-        return
-    if not is_admin(user.id):
-        await message.reply_text("⛔ أمر /smm متاح للمالك فقط.")
-        return
-    if len(context.args) != 2:
-        await message.reply_text(
-            "الاستخدام: /smm LINK QUANTITY\\n"
-            "مثال: /smm https://example.com/post/123 100\\n"
-            "هيتم عرض السعر الأول، ومش هيتبعت أي طلب غير بعد تأكيدك."
-        )
-        return
-    link = context.args[0].strip()
-    try:
-        quantity = int(context.args[1])
-        if quantity < 1:
-            raise ValueError
-        service = await asyncio.to_thread(quote_order, link, quantity)
-    except ValueError:
-        await message.reply_text("❌ الكمية لازم تكون رقم صحيح أكبر من صفر.")
-        return
-    except SMMError as exc:
-        await message.reply_text("❌ تعذر تجهيز عرض السعر: " + str(exc)[:700])
-        return
-    except Exception:
-        logger.exception("SMM quote failed")
-        await message.reply_text("❌ حصل خطأ أثناء تجهيز عرض السعر.")
-        return
-
-    _SMM_PENDING[user.id] = {
-        "link": link,
-        "quantity": quantity,
-        "service_id": service["service_id"],
-        "created_at": time.monotonic(),
-        "rate": service["rate"],
-        "estimated_cost": service["estimated_cost"],
-    }
-    keyboard = InlineKeyboardMarkup([
-        [InlineKeyboardButton("✅ تأكيد طلب واحد", callback_data="smm:confirm"),
-         InlineKeyboardButton("❌ إلغاء", callback_data="smm:cancel")]
-    ])
-    await message.reply_text(
-        "🧾 مراجعة الطلب قبل الخصم\\n"
-        f"الخدمة: {service['name']}\\n"
-        f"رقم الخدمة: {service['service_id']}\\n"
-        f"الكمية: {quantity:,}\\n"
-        f"السعر لكل 1000: {service['rate']:g} (بعملة لوحة المزود)\\n"
-        f"التكلفة التقديرية: {service['estimated_cost']:g} (بعملة لوحة المزود)\\n"
-        f"الحد الأدنى/الأقصى: {service['minimum']} / {service['maximum']}\\n"
-        f"الرابط: {link[:500]}\\n\\n"
-        "⚠️ التأكيد يرسل طلبًا واحدًا فقط. لا توجد إعادة تلقائية عند انقطاع الاتصال.",
-        reply_markup=keyboard,
-        disable_web_page_preview=True,
-    )
-
-
-async def smm_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    query = update.callback_query
-    if not query:
-        return
-    user_id = query.from_user.id
-    if not is_admin(user_id):
-        await query.answer("غير مصرح.", show_alert=True)
-        return
-    await query.answer()
-    if query.data == "smm:cancel":
-        _SMM_PENDING.pop(user_id, None)
-        await query.edit_message_text("تم إلغاء الطلب. لم يتم إرسال أي شيء.")
-        return
-    pending = _SMM_PENDING.pop(user_id, None)
-    if not pending:
-        await query.edit_message_text("انتهت صلاحية عرض السعر أو تم استخدامه بالفعل. اطلب عرضًا جديدًا.")
-        return
-    if time.monotonic() - pending["created_at"] > _SMM_PENDING_TTL:
-        await query.edit_message_text("انتهت صلاحية عرض السعر. لم يتم إرسال الطلب.")
-        return
-    try:
-        result = await asyncio.to_thread(
-            submit_order,
-            pending["link"],
-            pending["quantity"],
-            pending["service_id"],
-        )
-        await query.edit_message_text(
-            "✅ تم إرسال طلب واحد إلى لوحة المزود.\\n"
-            f"رقم الطلب: {result['order_id']}\\n"
-            f"الكمية: {pending['quantity']:,}\\n"
-            "لو حصل تأخير في الرد، راجع لوحة المزود قبل محاولة أي طلب جديد."
-        )
-    except SMMError as exc:
-        logger.warning("SMM order submission failed: %s", exc)
-        await query.edit_message_text(
-            "⚠️ تعذر تأكيد نتيجة الطلب: " + str(exc)[:500] +
-            "\\nما تعيدش الطلب قبل مراجعة لوحة المزود؛ ممكن يكون استقبل الطلب رغم انقطاع الرد."
-        )
-    except Exception:
-        logger.exception("SMM order submission failed unexpectedly")
-        await query.edit_message_text(
-            "⚠️ حصل خطأ أثناء إرسال الطلب. راجع لوحة المزود قبل أي محاولة جديدة."
-        )
-
-
 async def trig_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     message = update.effective_message
     if not message:
@@ -410,7 +297,8 @@ async def trig_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     await message.reply_text(
         "📐 ALTIFY — TRIG CALCULATOR\n"
-        f"sin θ = {result['sin']:.6f}\n"        f"cos θ = {result['cos']:.6f}\n"
+        f"sin θ = {result['sin']:.6f}\n"
+        f"cos θ = {result['cos']:.6f}\n"
         f"tan θ = {result['tan']:.6f}"
     )
 
@@ -483,7 +371,7 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await message.reply_text(
             "📚 أوامر MOSTAFA AI:\n"
             "/start /help /menu /status /health /search QUERY /pycheck CODE /reset /trig /ytmoney\n"
-            "/code /debug /explain /optimize /review /build\n/smm LINK QUANTITY (للمالك فقط، بتأكيد يدوي)\n"
+            "/code /debug /explain /optimize /review /build\n"
             "/translate LANG TEXT /security PYTHON_CODE /db /analyze URL\n"
             "أرسل رسالة صوتية لتفريغها إلى نص (يتطلب OPENAI_API_KEY).\n"
             "أرسل صورة لتحليلها وقراءة النص الموجود فيها.\n"
@@ -710,6 +598,7 @@ async def voice_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     except Exception:
         logger.exception("Voice transcription failed")
         await status.edit_text("❌ فشل تفريغ الصوت. راجع مفتاح OpenAI واتصال الخدمة وحاول تاني.")
+
 
 async def translate_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     message = update.effective_message
@@ -1008,7 +897,8 @@ async def send_tiktok_video(message, link: str):
 
 
 async def tiktok_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    message = update.effective_message    if not message:
+    message = update.effective_message
+    if not message:
         return
     if not context.args:
         await message.reply_text(
@@ -1075,8 +965,6 @@ def main():
     app.add_handler(CommandHandler("tiktok", tiktok_command))
     app.add_handler(CommandHandler("trig", trig_command))
     app.add_handler(CommandHandler("ytmoney", ytmoney_command))
-    app.add_handler(CommandHandler("smm", smm_command))
-    app.add_handler(CallbackQueryHandler(smm_callback, pattern=r"^smm:"))
     app.add_handler(MessageHandler(filters.VOICE, voice_message))
     app.add_handler(MessageHandler(filters.PHOTO | filters.Document.IMAGE, image_message))
     app.add_handler(MessageHandler(filters.Document.ALL, document_message))
