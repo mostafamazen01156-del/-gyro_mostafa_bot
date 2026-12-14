@@ -200,7 +200,7 @@ class WebsiteAgent:
                 for action in actions:
                     kind = action.get("type")
                     element_id = action.get("id", "")
-                    locator = page.locator('[data-agent-id="' + element_id + '"]') if re.fullmatch(r"agent-\\d+", element_id) else None
+                    locator = page.locator('[data-agent-id="' + element_id + '"]') if re.fullmatch(r"agent-\d+", element_id) else None
                     if kind == "goto":
                         target = urljoin(page.url, str(action.get("value", "")))
                         if not _valid_public_url(target):
