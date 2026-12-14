@@ -159,6 +159,7 @@ def main_menu_keyboard():
          InlineKeyboardButton("💻 Code Lab", callback_data="menu:code")],
         [InlineKeyboardButton("🧰 Developer Tools", callback_data="menu:tools"),
          InlineKeyboardButton("🛡 Security Center", callback_data="menu:security")],
+        [InlineKeyboardButton("🧩 Altify Tools", callback_data="menu:altify")],
         [InlineKeyboardButton("📚 Commands", callback_data="menu:commands"),
          InlineKeyboardButton("⚙️ Settings", callback_data="menu:settings")],
         [InlineKeyboardButton("📜 Terms", callback_data="menu:terms"),
@@ -219,6 +220,19 @@ MENU_PANELS = {
         "Persona: CART3R.JAILBREAK / Modark\n"
         "الإصدار: 1.3.0\n"
         "واجهة: Telegram"
+    ),
+    "altify": (
+        "🧩 ALTIFY TOOLS — SOURCE CATALOG\n\n"
+        "المصدر: Altify-Developing-Main (247 ملفًا في المستودع وقت المراجعة).\n"
+        "المشروع الأصلي يحتوي أدوات ويب وملفات HTML/CSS/JS وPHP وPython وJava وC# وملفات ZIP.\n\n"
+        "أدوات ويب معلنة في README الأصلي:\n"
+        "• Trigonometry Calculator\n"
+        "• YouTube Monetization Calculator\n"
+        "• Wheel of Names\n"
+        "• URL Shortener\n\n"
+        "المصدر الكامل: https://github.com/Altify-Developing/Altify-Developing-Main\n"
+        "تفاصيل الاستيراد والترخيص داخل third_party/altify/.\n\n"
+        "ملاحظة: دي قائمة مصدر، مش تشغيل تلقائي لكل سكربت. المشروع الأصلي متعدد اللغات ومش حزمة Python واحدة."
     ),
 }
 
