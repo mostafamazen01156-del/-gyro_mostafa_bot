@@ -58,7 +58,7 @@ def should_open_browser(text, has_session=False):
 def is_image_followup(text):
     """Only attach recent image context when the wording points back to that image."""
     return bool(re.search(
-        r"(?:الصورة|الصوره|فيها|منها|اعملها|خليها|عدلها|عدّلها|"
+        r"(?:الصورة|الصوره|فيها|اعملها|خليها|عدلها|عدّلها|"
         r"احذفها|امسحها|شيلها|غيرها|غيّرها|قصها|كبرها|كبّرها|صغرها|صغّرها|"
         r"ترجمها|اقرأها|اقراها|حللها|اشرحها|"
         r"this image|the image|in the picture|edit the image|remove .* image|crop .* image|translate .* image)",
