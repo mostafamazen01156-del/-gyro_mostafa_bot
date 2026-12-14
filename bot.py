@@ -483,7 +483,7 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await message.reply_text(
             "📚 أوامر MOSTAFA AI:\n"
             "/start /help /menu /status /health /search QUERY /pycheck CODE /reset /trig /ytmoney\n"
-            "/code /debug /explain /optimize /review /build\n"
+            "/code /debug /explain /optimize /review /build\n/smm LINK QUANTITY (للمالك فقط، بتأكيد يدوي)\n"
             "/translate LANG TEXT /security PYTHON_CODE /db /analyze URL\n"
             "أرسل رسالة صوتية لتفريغها إلى نص (يتطلب OPENAI_API_KEY).\n"
             "أرسل صورة لتحليلها وقراءة النص الموجود فيها.\n"
