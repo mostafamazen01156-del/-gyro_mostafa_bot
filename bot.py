@@ -19,6 +19,7 @@ from telegram.ext import (
 
 from config import BOT_TOKEN, MAX_MESSAGE_LENGTH
 from ai_engine import ask_ai
+from website_agent import website_agent
 from image_tools import analyze_image_async, edit_image_local_async, is_image_edit_request
 from tiktok_downloader import download_tiktok_video
 from altify_tools import triangle_results, youtube_estimate
@@ -491,6 +492,22 @@ async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if text:
         user = update.effective_user
         if user:
+            # Natural-language website browsing: a URL starts a browser session;
+            # later messages continue operating on that user's isolated session.
+            if is_tiktok_url(text.split()[0]) if text.startswith(("http://", "https://")) else False:
+                return
+            import re
+            has_url = bool(re.search(r"https?://", text, re.I))
+            if has_url or website_agent.has_session(user.id):
+                status = await message.reply_text("🌐 بفتح الموقع وبنفّذ طلبك...")
+                result = await website_agent.run(user.id, message, text)
+                save_message(user.id, "user", "[طلب تصفح] " + text[:3000])
+                save_message(user.id, "assistant", result[:12000])
+                try:
+                    await status.edit_text(result[:3900])
+                except Exception:
+                    await message.reply_text(result[:3900])
+                return
             image_bytes = _get_recent_image(user.id)
             summary_item = _IMAGE_SUMMARY.get(user.id)
             if image_bytes and summary_item:
