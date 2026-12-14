@@ -125,7 +125,7 @@ class WebsiteAgent:
 
     async def _snapshot(self, page):
         return await page.evaluate("""() => {
-          const clean = s => (s || '').replace(/\\\\s+/g,' ').trim().slice(0,240);
+          const clean = s => (s || '').replace(/\\s+/g,' ').trim().slice(0,240);
           const nodes = [...document.querySelectorAll('a,button,input,textarea,select,[role=button]')].slice(0,100);
           const items = nodes.map((el,i) => {
             const id='agent-'+i; el.setAttribute('data-agent-id',id);
@@ -190,8 +190,8 @@ class WebsiteAgent:
                     if action.get("type") == "click":
                         el = next((x for x in snapshot["elements"] if x["id"] == action.get("id")), {})
                         label = (el.get("text", "") + " " + el.get("href", "")).casefold()
-                        if any(word in label for word in sensitive):
-                            return "الزر ده ممكن ينفّذ إجراء مهم (إرسال/شراء/حذف/دفع). مش هنضغطه تلقائيًا. نفّذه بنفسك من الموقع بعد مراجعة التفاصيل."
+                        if el.get("type", "").lower() == "submit" or any(word in label for word in sensitive):
+                            return "الزر ده ممكن يرسل نموذجًا أو ينفّذ إجراء مهم (إرسال/شراء/حذف/دفع). مش هنضغطه تلقائيًا. راجع التفاصيل ونفّذ الخطوة بنفسك من الموقع."
                     if action.get("type") == "fill":
                         el = next((x for x in snapshot["elements"] if x["id"] == action.get("id")), {})
                         if el.get("type", "").lower() == "password":
