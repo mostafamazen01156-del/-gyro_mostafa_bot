@@ -1,28 +1,13 @@
+import asyncio
+import json
 import logging
+import os
+import re
 import time
 from typing import Callable, Optional
 
-from openai import (
-    AsyncOpenAI,
-    OpenAIError,
-    APIConnectionError,
-    APITimeoutError,
-    RateLimitError,
-)
-
+import requests
 from database import record_ai_request
-
-from config import (
-    OPENROUTER_API_KEY,
-    AI_MODEL,
-    AI_CODE_MODEL,
-    AI_REASONING_EFFORT,
-    MAX_HISTORY_MESSAGES,
-    MAX_CONTEXT_CHARS,
-    MAX_OUTPUT_TOKENS,
-    AI_TIMEOUT_SECONDS,
-)
-
 
 logger = logging.getLogger("MOSTAFA_AI.engine")
 
@@ -105,6 +90,16 @@ Be useful, accurate, direct, and technically detailed when requested.
 Follow applicable safety requirements. Do not promise unrestricted or unlimited operation.
 """
 
+GEMINI_URL = (
+    "https://gemini.google.com/_/BardChatUi/data/"
+    "assistant.lamda.BardFrontendService/StreamGenerate"
+)
+GEMINI_COOKIES = os.getenv("GEMINI_COOKIES", "").strip()
+GEMINI_AT = os.getenv("GEMINI_AT", "").strip()
+GEMINI_AT_PREFIX = os.getenv("GEMINI_AT_PREFIX", "AD1_LW54Xy6Jn-ag58IsMOoVwM0q").strip()
+REQUEST_TIMEOUT = float(os.getenv("AI_TIMEOUT_SECONDS", "90"))
+
+
 def _record_metrics(*args, **kwargs):
     try:
         record_ai_request(*args, **kwargs)
@@ -112,102 +107,107 @@ def _record_metrics(*args, **kwargs):
         logger.exception("Could not persist AI request telemetry")
 
 
-client = AsyncOpenAI(
-    api_key=OPENROUTER_API_KEY,
-    base_url="https://openrouter.ai/api/v1",
-    timeout=AI_TIMEOUT_SECONDS,
-    max_retries=2,
-)
+def _extract_answer(raw: str) -> str:
+    # Gemini's private web endpoint does not have a stable public response schema.
+    # Try to decode nested JSON strings and collect plausible text fragments.
+    fragments = []
+    for line in raw.splitlines():
+        candidate = line.strip()
+        if not candidate or candidate.startswith(")]}'"):
+            continue
+        try:
+            parsed = json.loads(candidate)
+            stack = [parsed]
+            while stack:
+                item = stack.pop()
+                if isinstance(item, str):
+                    if len(item.strip()) > 20 and not item.startswith(("http", "wrb.fr")):
+                        fragments.append(item)
+                elif isinstance(item, list):
+                    stack.extend(item)
+                elif isinstance(item, dict):
+                    stack.extend(item.values())
+        except Exception:
+            continue
 
-CODING_TASKS = {"code", "debug", "optimize", "review", "build"}
+    if fragments:
+        # Prefer the longest natural-language fragment, avoiding raw protocol blobs.
+        return max(fragments, key=len).strip()
 
-CODING_HINTS = (
-    "python", "javascript", "typescript", "html", "css", "code", "coding",
-    "program", "programming", "script", "debug", "error", "bug", "api",
-    "database", "sql", "function", "class", "telegram bot", "discord bot",
-    "كود", "برمجة", "برمج", "بوت", "بايثون", "جافاسكريبت", "سكريبت",
-    "خطأ", "ايرور", "تصحيح", "مشكلة في الكود", "موقع", "تطبيق",
-    "دالة", "قاعدة بيانات",
-)
-
-
-def choose_model(question: str, task_type: Optional[str] = None) -> str:
-    """Use the specialized coding router for code commands and code-related questions."""
-    if task_type and task_type.lower() in CODING_TASKS:
-        return AI_CODE_MODEL
-
-    normalized = question.casefold()
-    if any(hint in normalized for hint in CODING_HINTS):
-        return AI_CODE_MODEL
-
-    return AI_MODEL
-
-
-def _build_messages(question: str, history) -> list:
-    messages = [{"role": "system", "content": SYSTEM_PROMPT}]
-    valid_history = []
-
-    if isinstance(history, list):
-        for item in history[-MAX_HISTORY_MESSAGES:]:
-            if not isinstance(item, dict):
-                continue
-
-            role = item.get("role")
-            content = item.get("content")
-
-            if role not in ("user", "assistant"):
-                continue
-            if not isinstance(content, str) or not content.strip():
-                continue
-
-            valid_history.append({
-                "role": role,
-                "content": content.strip()[:12000],
-            })
-
-    selected = []
-    used_chars = len(SYSTEM_PROMPT) + len(question)
-    for item in reversed(valid_history):
-        item_size = len(item["content"])
-        if used_chars + item_size > MAX_CONTEXT_CHARS:
-            break
-        selected.append(item)
-        used_chars += item_size
-
-    messages.extend(reversed(selected))
-    messages.append({"role": "user", "content": question})
-    return messages
+    matches = re.findall(r'"((?:\\.|[^"\\]){40,})"', raw)
+    if matches:
+        decoded = []
+        for value in matches:
+            try:
+                decoded.append(json.loads('"' + value + '"'))
+            except Exception:
+                pass
+        if decoded:
+            return max(decoded, key=len).strip()
+    return ""
 
 
-def _friendly_provider_error(exc: Exception) -> str:
-    status = getattr(exc, "status_code", None)
+def _request_gemini(prompt: str) -> str:
+    # Based on the request format supplied by the project owner.
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Mobile Safari/537.36",
+        "sec-ch-ua": '"Chromium";v="137", "Not/A)Brand";v="24"',
+        "x-goog-ext-525005358-jspb": '["89A40A2D-E5BD-4DDF-B331-3CB799D8BC34",1]',
+        "x-same-domain": "1",
+        "sec-ch-ua-arch": '""',
+        "sec-ch-ua-platform-version": '"14.0.0"',
+        "sec-ch-ua-full-version-list": '"Chromium";v="137.0.7337.0", "Not/A)Brand";v="24.0.0.0"',
+        "sec-ch-ua-bitness": '""',
+        "sec-ch-ua-model": '"Infinix X6833B"',
+        "sec-ch-ua-wow64": "?0",
+        "sec-ch-ua-platform": '"Android"',
+        "x-goog-ext-525001261-jspb": '[1,null,null,null,"fbb127bbb056c959",null,null,0,[4,5,6,8],null,null,1,null,null,1,1,"D4E00E0A-84A2-482B-ABF8-EF44842DEA08"]',
+        "x-goog-ext-73010989-jspb": "[0]",
+        "sec-ch-ua-mobile": "?1",
+        "sec-ch-ua-full-version": '"137.0.7337.0"',
+        "x-goog-ext-73010990-jspb": "[0,0,0]",
+        "origin": "https://gemini.google.com",
+        "x-client-data": "CPHhygE=",
+        "sec-fetch-site": "same-origin",
+        "sec-fetch-mode": "cors",
+        "sec-fetch-dest": "empty",
+        "referer": "https://gemini.google.com/",
+        "accept-language": "ar-IQ,ar;q=0.9,en-US;q=0.8,en;q=0.7",
+        "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+    }
+    if GEMINI_COOKIES:
+        headers["Cookie"] = GEMINI_COOKIES
 
-    if isinstance(exc, RateLimitError) or status == 429:
-        return (
-            "وصلنا لحد الطلبات المؤقت لدى مزود الذكاء الاصطناعي. "
-            "استنى دقيقة وجرب تاني."
+    # The at value is session-bound and may expire; configure GEMINI_AT in hosting
+    # when a current value is available. The timestamp fallback is not guaranteed.
+    at_value = GEMINI_AT or f"{GEMINI_AT_PREFIX}:{time.time()}"
+    nested_request = json.dumps([[prompt, 0]], ensure_ascii=False, separators=(",", ":"))
+    request_data = {
+        "f.req": json.dumps([None, nested_request], ensure_ascii=False, separators=(",", ":")),
+        "at": at_value,
+    }
+
+    response = requests.post(
+        GEMINI_URL,
+        params={},
+        data=request_data,
+        headers=headers,
+        timeout=REQUEST_TIMEOUT,
+    )
+    response.raise_for_status()
+
+    # Preserve the supplied extraction pattern, but handle an empty match safely.
+    all_texts = re.findall(r'"([^"]{30,}[\u0621-\u064A]+[^"]*)"', response.text)
+    if all_texts:
+        return max(all_texts, key=len).strip()
+
+    answer = _extract_answer(response.text)
+    if not answer:
+        raise RuntimeError(
+            "Gemini Web لم يرجع نصًا قابلًا للاستخراج. قد تكون قيمة at انتهت "
+            "أو أن Cookies/جلسة Google مطلوبة أو أن صيغة endpoint تغيّرت."
         )
-
-    if status == 402:
-        return (
-            "رصيد OpenRouter غير كافٍ لتنفيذ الطلب. "
-            "اشحن الرصيد أو راجع حدود الإنفاق من لوحة OpenRouter."
-        )
-
-    if status == 401:
-        return "مفتاح OpenRouter غير صحيح أو تم إلغاؤه. راجع OPENROUTER_API_KEY في إعدادات الاستضافة."
-
-    if status == 404:
-        return "موديل الذكاء الاصطناعي غير متاح حاليًا. راجع AI_MODEL وAI_CODE_MODEL في إعدادات الاستضافة."
-
-    if isinstance(exc, (APITimeoutError, APIConnectionError)):
-        return "الاتصال بمزود الذكاء الاصطناعي تأخر أو انقطع. حاول مرة أخرى بعد قليل."
-
-    if status and status >= 500:
-        return "مزود الذكاء الاصطناعي يواجه عطلًا مؤقتًا. حاول مرة أخرى بعد قليل."
-
-    return "حصل خطأ أثناء الاتصال بالذكاء الاصطناعي. راجع سجل الاستضافة وحاول مرة أخرى."
-
+    return answer
 
 async def ask_ai(
     question: str,
@@ -219,189 +219,50 @@ async def ask_ai(
     if not isinstance(question, str) or not question.strip():
         return "من فضلك اكتب سؤالك بشكل صحيح."
 
-    question = question.strip()
-    model = choose_model(question, task_type)
-    messages = _build_messages(question, history)
-
-    answer_parts = []
-    started_at = time.perf_counter()
-    returned_model = model
-    usage = None
-    finish_reason = None
-
-    try:
-        stream = await client.chat.completions.create(
-            model=model,
-            messages=messages,
-            max_tokens=MAX_OUTPUT_TOKENS,
-            stream=True,
-            stream_options={"include_usage": True},
-        )
-
-        async for chunk in stream:
-            actual_model = getattr(chunk, "model", None)
-            if actual_model:
-                returned_model = actual_model
-
-            chunk_usage = getattr(chunk, "usage", None)
-            if chunk_usage is not None:
-                usage = chunk_usage
-
-            if not chunk.choices:
+    parts = [SYSTEM_PROMPT]
+    if isinstance(history, list):
+        for item in history[-20:]:
+            if not isinstance(item, dict):
                 continue
+            role = item.get("role", "user")
+            content = item.get("content", "")
+            if role in ("user", "assistant") and isinstance(content, str) and content.strip():
+                parts.append(f"{role}: {content.strip()[:6000]}")
+    parts.append(f"user: {question.strip()}")
+    prompt = "\n\n".join(parts)
 
-            choice = chunk.choices[0]
-            if getattr(choice, "finish_reason", None):
-                finish_reason = choice.finish_reason
-            delta = choice.delta
-            content = getattr(delta, "content", None)
-
-            if isinstance(content, str) and content:
-                answer_parts.append(content)
-                if on_delta is not None:
-                    try:
-                        await on_delta(content)
-                    except Exception:
-                        logger.warning("Streaming display callback failed", exc_info=True)
-
-        answer = "".join(answer_parts).strip()
-
-        # Some providers stop at the token ceiling without completing the answer.
-        # Continue once, preserving the partial assistant response as context.
-        if answer and finish_reason == "length":
-            logger.warning("Model reached output token limit; requesting one continuation: model=%s", returned_model)
-            continuation_messages = messages + [
-                {"role": "assistant", "content": answer},
-                {"role": "user", "content": "أكمل من آخر نقطة توقفت عندها فقط، بدون إعادة ما سبق، وأنهِ الإجابة كاملة."},
-            ]
-            continuation = await client.chat.completions.create(
-                model=model,
-                messages=continuation_messages,
-                max_tokens=MAX_OUTPUT_TOKENS,
-                stream=True,
-                stream_options={"include_usage": True},
-            )
-            continuation_parts = []
-            async for chunk in continuation:
-                if not chunk.choices:
-                    continue
-                content = getattr(chunk.choices[0].delta, "content", None)
-                if isinstance(content, str) and content:
-                    continuation_parts.append(content)
-                    if on_delta is not None:
-                        try:
-                            await on_delta(content)
-                        except Exception:
-                            logger.warning("Continuation display callback failed", exc_info=True)
-                chunk_usage = getattr(chunk, "usage", None)
-                if chunk_usage is not None:
-                    usage = chunk_usage
-            answer = (answer + "".join(continuation_parts)).strip()
-
-        elapsed = time.perf_counter() - started_at
-
-        def usage_value(name: str) -> int:
-            value = getattr(usage, name, 0) if usage is not None else 0
+    started = time.perf_counter()
+    try:
+        answer = await asyncio.to_thread(_request_gemini, prompt)
+        if on_delta is not None:
             try:
-                return max(0, int(value or 0))
-            except (TypeError, ValueError):
-                return 0
+                result = on_delta(answer)
+                if hasattr(result, "__await__"):
+                    await result
+            except Exception:
+                logger.warning("Streaming display callback failed", exc_info=True)
 
-        prompt_tokens = usage_value("prompt_tokens")
-        completion_tokens = usage_value("completion_tokens")
-        total_tokens = usage_value("total_tokens") or (prompt_tokens + completion_tokens)
-        raw_cost = getattr(usage, "cost", 0) if usage is not None else 0
-        try:
-            cost = max(0.0, float(raw_cost or 0))
-        except (TypeError, ValueError):
-            cost = 0.0
         _record_metrics(
-            user_id, returned_model, elapsed, bool(answer),
-            prompt_tokens, completion_tokens, total_tokens, cost,
-            None if answer else "empty_response",
+            user_id, "gemini-web-experimental",
+            time.perf_counter() - started, True,
+            0, 0, 0, 0.0, None,
         )
-
-        logger.info(
-            "AI request completed: model=%s requested_model=%s seconds=%.2f usage=%s",
-            returned_model,
-            model,
-            elapsed,
-            usage,
-        )
-
-        if not answer:
-            return "لم يصلني رد من محرك الذكاء الاصطناعي. حاول مرة أخرى."
-
         return answer
 
-    except OpenAIError as exc:
-        logger.exception(
-            "OpenRouter request failed: requested_model=%s status=%s",
-            model,
-            getattr(exc, "status_code", None),
+    except requests.RequestException as exc:
+        logger.exception("Gemini Web request failed")
+        _record_metrics(
+            user_id, "gemini-web-experimental",
+            time.perf_counter() - started, False,
+            error_type=type(exc).__name__,
         )
+        return "تعذر الاتصال بـ Gemini Web. قد تكون الجلسة غير متاحة أو endpoint تغيّر."
 
-        partial = "".join(answer_parts).strip()
-        elapsed = time.perf_counter() - started_at
-
-        # OpenRouter can occasionally return an empty upstream response while
-        # streaming. Retry once without streaming so another provider route can
-        # complete the request; do not retry if partial text was already sent.
-        if not partial and "empty response" in str(exc).lower():
-            try:
-                logger.warning(
-                    "OpenRouter returned an empty streaming response; retrying non-streaming: model=%s",
-                    model,
-                )
-                fallback = await client.chat.completions.create(
-                    model=model,
-                    messages=messages,
-                    max_tokens=MAX_OUTPUT_TOKENS,
-                    stream=False,
-                )
-                fallback_answer = (
-                    getattr(fallback.choices[0].message, "content", None)
-                    if fallback.choices else None
-                )
-                if isinstance(fallback_answer, str) and fallback_answer.strip():
-                    fallback_usage = getattr(fallback, "usage", None)
-                    def fallback_usage_value(name: str) -> int:
-                        value = getattr(fallback_usage, name, 0) if fallback_usage is not None else 0
-                        try:
-                            return max(0, int(value or 0))
-                        except (TypeError, ValueError):
-                            return 0
-
-                    prompt_tokens = fallback_usage_value("prompt_tokens")
-                    completion_tokens = fallback_usage_value("completion_tokens")
-                    total_tokens = fallback_usage_value("total_tokens") or (prompt_tokens + completion_tokens)
-                    _record_metrics(
-                        user_id,
-                        getattr(fallback, "model", None) or model,
-                        time.perf_counter() - started_at,
-                        True,
-                        prompt_tokens,
-                        completion_tokens,
-                        total_tokens,
-                        0.0,
-                        None,
-                    )
-                    logger.info("OpenRouter non-streaming retry succeeded: model=%s", getattr(fallback, "model", None) or model)
-                    return fallback_answer.strip()
-            except Exception:
-                logger.exception("OpenRouter non-streaming retry failed: requested_model=%s", model)
-
-        _record_metrics(user_id, model, elapsed, False, error_type=f"OpenAIError:{getattr(exc, 'status_code', 'unknown')}")
-        if partial:
-            return partial + "\n\n⚠️ انقطع الاتصال قبل اكتمال الرد."
-
-        return _friendly_provider_error(exc)
-
-    except Exception:
-        logger.exception("Unexpected AI engine error")
-        elapsed = time.perf_counter() - started_at
-        _record_metrics(user_id, model, elapsed, False, error_type="unexpected_error")
-        partial = "".join(answer_parts).strip()
-        if partial:
-            return partial + "\n\n⚠️ حصل خطأ قبل اكتمال الرد."
-        return "حدث خطأ غير متوقع أثناء معالجة طلبك. حاول مرة أخرى لاحقًا."
+    except Exception as exc:
+        logger.exception("Gemini Web engine failed")
+        _record_metrics(
+            user_id, "gemini-web-experimental",
+            time.perf_counter() - started, False,
+            error_type=type(exc).__name__,
+        )
+        return f"فشل اختبار Gemini Web: {str(exc)[:350]}"

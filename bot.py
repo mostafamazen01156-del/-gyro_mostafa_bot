@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import os
+import requests
 import shutil
 import tempfile
 import time
@@ -180,6 +181,8 @@ def main_menu_keyboard():
         [InlineKeyboardButton("🧰 Developer Tools", callback_data="menu:tools"),
          InlineKeyboardButton("🛡 Security Center", callback_data="menu:security")],
         [InlineKeyboardButton("🧩 Altify Tools", callback_data="menu:altify")],
+        [InlineKeyboardButton("📸 Instagram Support", callback_data="ig:start")],
+        [InlineKeyboardButton("🔓 Facebook Account Appeal", callback_data="fb:start")],
         [InlineKeyboardButton("📚 Commands", callback_data="menu:commands"),
          InlineKeyboardButton("⚙️ Settings", callback_data="menu:settings")],
         [InlineKeyboardButton("ℹ️ About", callback_data="menu:about")],
@@ -218,7 +221,7 @@ MENU_PANELS = {
         "/start — البداية\n/help — المساعدة\n/menu — القائمة\n"
         "/code — كتابة كود\n/debug — تصحيح خطأ\n/explain — شرح\n"
         "/optimize — تحسين\n/review — مراجعة\n/build — تخطيط وبناء\n"
-        "/status — حالة البوت\n/health — فحص موارد التشغيل\n/search — بحث ويب بالمصادر\n/pycheck — فحص تركيب Python\n/reset — مسح ذاكرتك\n/tiktok — تحميل فيديو تيك توك\n/trig — حاسبة المثلثات\n/ytmoney — حاسبة أرباح يوتيوب"
+        "/status — حالة البوت\n/health — فحص موارد التشغيل\n/search — بحث ويب بالمصادر\n/pycheck — فحص تركيب Python\n/reset — مسح ذاكرتك\n/tiktok — تحميل فيديو تيك توك\n/instagram — تجهيز طلب استئناف إنستجرام\n/trig — حاسبة المثلثات\n/ytmoney — حاسبة أرباح يوتيوب"
     ),
     "settings": (
         "⚙️ SETTINGS\n\n"
@@ -246,6 +249,196 @@ MENU_PANELS = {
         "تفاصيل الاستيراد والترخيص داخل third_party/altify/."
     ),
 }
+
+
+async def instagram_support_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    message = update.effective_message
+    if message:
+        context.user_data["instagram_support_step"] = "username"
+        await message.reply_text(
+            "📸 Instagram Support\n\nاكتب اسم المستخدم فقط (بدون @ إذا أمكن). لا ترسل كلمة مرور أو كود تحقق.",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("إلغاء", callback_data="ig:cancel")]])
+        )
+
+
+async def instagram_support_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    if not query:
+        return
+    await query.answer()
+    if query.data == "ig:cancel":
+        context.user_data.pop("instagram_support_step", None)
+        context.user_data.pop("instagram_support_username", None)
+        await query.edit_message_text("تم إلغاء تجهيز طلب الاستئناف.\nاستخدم /menu للعودة للقائمة.")
+        return
+    context.user_data["instagram_support_step"] = "username"
+    context.user_data.pop("instagram_support_username", None)
+    await query.message.reply_text(
+        "📸 Instagram Support\n\nاكتب اسم المستخدم فقط (بدون @ إذا أمكن). لا ترسل كلمة مرور أو كود تحقق.",
+        reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("إلغاء", callback_data="ig:cancel")]])
+    )
+
+
+async def instagram_support_input(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+    message = update.effective_message
+    if not message or not message.text:
+        return False
+    step = context.user_data.get("instagram_support_step")
+    if not step:
+        return False
+    value = message.text.strip()
+    if value.casefold() in {"/cancel", "إلغاء", "الغاء"}:
+        context.user_data.pop("instagram_support_step", None)
+        context.user_data.pop("instagram_support_username", None)
+        await message.reply_text("تم الإلغاء. استخدم /menu للعودة للقائمة.")
+        return True
+    if step == "username":
+        username = value.lstrip("@")
+        if len(username) < 1 or len(username) > 30 or not all(c.isalnum() or c in "._" for c in username):
+            await message.reply_text("اسم المستخدم غير صالح. أرسله بدون @، أو اكتب /cancel للإلغاء.")
+            return True
+        context.user_data["instagram_support_username"] = username
+        context.user_data["instagram_support_step"] = "issue"
+        await message.reply_text("اكتب وصفًا مختصرًا للمشكلة أو رسالة الحظر التي ظهرت لك:")
+        return True
+    if step == "issue":
+        username = context.user_data.get("instagram_support_username", "")
+        issue = value[:1500]
+        context.user_data.pop("instagram_support_step", None)
+        context.user_data.pop("instagram_support_username", None)
+        draft = (
+            "مرحبًا فريق Instagram،\n\n"
+            f"أرغب في طلب مراجعة القرار المتعلق بحسابي @{username}.\n"
+            f"تفاصيل المشكلة: {issue}\n\n"
+            "أرجو مراجعة الحساب وإفادتي بسبب التقييد والخطوات المطلوبة لاستعادة الوصول، إذا كان ذلك ممكنًا.\n\n"
+            "شكرًا لكم."
+        )
+        await message.reply_text(
+            "✅ جهزت لك مسودة استئناف، ولم يتم إرسال أي بيانات تلقائيًا.\n\n"
+            + draft + "\n\n"
+            + "قدّم الطلب من مركز مساعدة Instagram الرسمي: https://help.instagram.com/\n"
+            + "لا تشارك كلمة المرور أو أكواد تسجيل الدخول مع أي شخص.",
+            disable_web_page_preview=True
+        )
+        return True
+    context.user_data.pop("instagram_support_step", None)
+    return False
+
+
+async def facebook_appeal_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    message = update.effective_message
+    if message:
+        context.user_data["facebook_appeal_step"] = "name"
+        context.user_data.pop("facebook_appeal_name", None)
+        context.user_data.pop("facebook_appeal_username", None)
+        context.user_data.pop("facebook_appeal_email", None)
+        await message.reply_text(
+            "🔓 طلب مراجعة حساب فيسبوك\n\n"
+            "اكتب الاسم المرتبط بالحساب. لا ترسل كلمة مرور أو كود تحقق.",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("إلغاء", callback_data="fb:cancel")]])
+        )
+
+
+async def facebook_appeal_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    if not query:
+        return
+    await query.answer()
+    if query.data == "fb:cancel":
+        for key in ("facebook_appeal_step", "facebook_appeal_name", "facebook_appeal_username", "facebook_appeal_email"):
+            context.user_data.pop(key, None)
+        await query.edit_message_text("تم إلغاء طلب مراجعة الحساب.")
+        return
+    await facebook_appeal_command(update, context)
+
+
+async def facebook_appeal_input(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+    message = update.effective_message
+    if not message or not message.text:
+        return False
+    step = context.user_data.get("facebook_appeal_step")
+    if not step:
+        return False
+    value = message.text.strip()
+    if value.casefold() in {"/cancel", "إلغاء", "الغاء"}:
+        for key in ("facebook_appeal_step", "facebook_appeal_name", "facebook_appeal_username", "facebook_appeal_email"):
+            context.user_data.pop(key, None)
+        await message.reply_text("تم إلغاء طلب مراجعة الحساب.")
+        return True
+    if not value:
+        await message.reply_text("البيانات لا يمكن أن تكون فارغة. اكتب /cancel للإلغاء.")
+        return True
+    if step == "name":
+        context.user_data["facebook_appeal_name"] = value[:120]
+        context.user_data["facebook_appeal_step"] = "username"
+        await message.reply_text("• ارسل يوزر الحساب:")
+        return True
+    if step == "username":
+        context.user_data["facebook_appeal_username"] = value[:120]
+        context.user_data["facebook_appeal_step"] = "email"
+        await message.reply_text("• ارسل البريد الإلكتروني المرتبط بالحساب:")
+        return True
+    if step == "email":
+        import re
+        if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", value):
+            await message.reply_text("صيغة البريد الإلكتروني غير صحيحة. أعد إرساله أو اكتب /cancel للإلغاء.")
+            return True
+        context.user_data["facebook_appeal_email"] = value[:254]
+        await message.reply_text(
+            "سيتم إرسال الاسم واليوزر والبريد إلى نقطة إرسال تابعة لفيسبوك الواردة في السكربت. "
+            "هل تؤكد الإرسال؟",
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("تأكيد الإرسال", callback_data="fb:submit")],
+                [InlineKeyboardButton("إلغاء", callback_data="fb:cancel")]
+            ])
+        )
+        context.user_data["facebook_appeal_step"] = "confirm"
+        return True
+    return False
+
+
+async def facebook_appeal_submit(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    if not query:
+        return
+    await query.answer()
+    if query.data != "fb:submit" or context.user_data.get("facebook_appeal_step") != "confirm":
+        return
+    name = context.user_data.get("facebook_appeal_name", "")
+    username = context.user_data.get("facebook_appeal_username", "")
+    email = context.user_data.get("facebook_appeal_email", "")
+    await query.edit_message_text("⏳ جارٍ إرسال بيانات طلب المراجعة...")
+    url = "https://www.facebook.com/ajax/help/contact/submit/page"
+    headers = {
+        "accept": "*/*",
+        "content-type": "application/x-www-form-urlencoded",
+        "user-agent": "Mozilla/5.0"
+    }
+    data = {
+        "lsd": "AVrZo3HBsNc",
+        "AccountType": "Personal",
+        "name": name,
+        "Field1489970557888767": username,
+        "email": email,
+        "Field236858559849125": "Saudi Arabia",
+        "support_form_id": "1652567838289083",
+        "__user": "0",
+        "__a": "1"
+    }
+    try:
+        response = await asyncio.to_thread(requests.post, url, headers=headers, data=data, timeout=25)
+        if response.status_code == 200:
+            await query.message.reply_text(
+                "✅ تم إرسال طلب فك باند بنجاح، سيتم الرد عليك على البريد الإلكتروني."
+            )
+        else:
+            await query.message.reply_text(f"❌ تعذر إرسال الطلب. رمز HTTP: {response.status_code}")
+    except requests.RequestException as exc:
+        logger.warning("Facebook appeal request failed: %s", str(exc)[:300])
+        await query.message.reply_text("⚠️ تعذر الاتصال بخدمة فيسبوك حاليًا. حاول لاحقًا.")
+    finally:
+        for key in ("facebook_appeal_step", "facebook_appeal_name", "facebook_appeal_username", "facebook_appeal_email"):
+            context.user_data.pop(key, None)
 
 
 async def menu_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -864,6 +1057,10 @@ async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     text = message.text.strip()
+    if await instagram_support_input(update, context):
+        return
+    if await facebook_appeal_input(update, context):
+        return
     normalized = text.casefold()
     upper_text = text.upper()
     if normalized == "menu" or "/menu" == normalized:
@@ -1092,6 +1289,11 @@ def main():
     app.add_handler(CommandHandler("help", help_command))
     app.add_handler(CommandHandler("menu", menu_command))
     app.add_handler(CallbackQueryHandler(menu_callback, pattern=r"^menu:"))
+    app.add_handler(CallbackQueryHandler(instagram_support_callback, pattern=r"^ig:"))
+    app.add_handler(CommandHandler("instagram", instagram_support_command))
+    app.add_handler(CallbackQueryHandler(facebook_appeal_callback, pattern=r"^fb:(?:start|cancel)$"))
+    app.add_handler(CallbackQueryHandler(facebook_appeal_submit, pattern=r"^fb:submit$"))
+    app.add_handler(CommandHandler("facebook", facebook_appeal_command))
     app.add_handler(CommandHandler("status", status_command))
     app.add_handler(CommandHandler("health", health_command))
     app.add_handler(CommandHandler("monitor", health_command))
