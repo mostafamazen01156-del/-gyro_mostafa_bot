@@ -12,7 +12,6 @@ import requests
 from telegram import Update
 from telegram.ext import ContextTypes
 
-from config import DATABASE_PATH
 from database import get_connection
 
 logger = logging.getLogger("MOSTAFA_AI.vip")
