@@ -371,7 +371,7 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if message:
         await message.reply_text(
             "📚 أوامر MOSTAFA AI:\n"
-            "/start /help /menu /status /health /search QUERY /pycheck CODE /reset /trig /ytmoney\n"
+            "/start /help /menu /status /health /search QUERY /pycheck CODE /codelab CODE /reset /trig /ytmoney\n"
             "/code /debug /explain /optimize /review /build\n"
             "/translate LANG TEXT /security PYTHON_CODE /db /analyze URL\n"
             "أرسل رسالة صوتية لتفريغها إلى نص (يتطلب OPENAI_API_KEY).\n"
@@ -733,6 +733,38 @@ async def pycheck_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await send_pycheck_result(message, " ".join(context.args).strip())
 
 
+async def codelab_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Safely inspect submitted Python source without executing it."""
+    message = update.effective_message
+    if not message:
+        return
+    source = " ".join(context.args).strip()
+    if not source:
+        await message.reply_text(
+            "💻 ابعت كود Python بعد الأمر بالشكل ده:\n"
+            "/codelab print('Hello')\n\n"
+            "هفحص التركيب وأعرض ملخصًا، من غير تشغيل الكود."
+        )
+        return
+    try:
+        result = inspect_python_source(source)
+    except ValueError as exc:
+        await message.reply_text("❌ " + str(exc))
+        return
+    if not result["ok"]:
+        await message.reply_text("❌ فشل فحص الكود: " + result["message"])
+        return
+    imports = ", ".join(result.get("imports", [])) or "لا توجد"
+    await message.reply_text(
+        "✅ CODE LAB — فحص آمن\n"
+        + result["message"] + "\n"
+        + f"الدوال: {result['functions']}\n"
+        + f"الكلاسات: {result['classes']}\n"
+        + f"المكتبات المستوردة: {imports}\n\n"
+        + "ملاحظة: لم يتم تنفيذ الكود."
+    )
+
+
 async def perform_research(message, update, context, query):
     if not query:
         await message.reply_text("استخدم: /search موضوع البحث"); return
@@ -959,6 +991,7 @@ def main():
     app.add_handler(CommandHandler("health", health_command))
     app.add_handler(CommandHandler("monitor", health_command))
     app.add_handler(CommandHandler("pycheck", pycheck_command))
+    app.add_handler(CommandHandler("codelab", codelab_command))
     app.add_handler(CommandHandler("search", research_command))
     app.add_handler(CommandHandler("translate", translate_command))
     app.add_handler(CommandHandler("security", security_command))
