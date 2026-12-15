@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import os
+import requests
 import shutil
 import tempfile
 import time
@@ -379,7 +380,7 @@ async def facebook_appeal_input(update: Update, context: ContextTypes.DEFAULT_TY
         return True
     if step == "email":
         import re
-        if not re.fullmatch(r"[^\\s@]+@[^\\s@]+\\.[^\\s@]+", value):
+        if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", value):
             await message.reply_text("صيغة البريد الإلكتروني غير صحيحة. أعد إرساله أو اكتب /cancel للإلغاء.")
             return True
         context.user_data["facebook_appeal_email"] = value[:254]
