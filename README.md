@@ -124,3 +124,18 @@ The AI prompt explicitly supports benign cybersecurity learning and authorized l
 - `/pycheck CODE` — parse and compile-check Python syntax without executing submitted code.
 - Upload PDF, DOCX, XLSX, CSV, text, source-code or ZIP files to extract and summarize their contents. Upload limit: 20 MB.
 - Explicit task dispatch routes recognized research, health and Python-check requests while ordinary chat stays on the existing AI path.
+
+
+## Safe Terminal Utility Suite
+
+The bot registers a safe terminal-style command set through `smm_views.register`:
+
+- `/terminal` — command directory.
+- `/dns DOMAIN`, `/ssl DOMAIN`, `/http URL`, `/ipinfo IP` — read-only network diagnostics. HTTP inspection rejects non-public destinations and does not follow redirects.
+- `/qr TEXT`, `/json JSON` — QR generation and JSON validation/formatting.
+- `/workspace`, `/workspace mkdir NAME`, `/workspace read NAME`, `/workspace write NAME | TEXT` — file operations confined to `MOSTAFA_WORKSPACE` (default `./mostafa_workspace`).
+- `/sql SELECT...` — read-only SELECT/WITH queries against a separate SQLite lab database at `MOSTAFA_SQLITE_LAB`.
+- `/archive` — inspect a ZIP upload without extracting it.
+- `/sandbox` — reports whether an isolated runner is configured. Arbitrary shell/code execution is intentionally not run inside the bot process.
+
+Set persistent Railway storage for the workspace and SQLite lab if files must survive redeploys. A real Python/JavaScript sandbox still requires a separately deployed, isolated container runner; setting `SANDBOX_API_URL` alone does not enable execution.
