@@ -47,6 +47,8 @@ def _safe_target(value: str):
         raise ValueError("استخدم عنوان HTTP أو HTTPS صحيحًا.")
     if parsed.username or parsed.password:
         raise ValueError("بيانات تسجيل الدخول داخل الرابط غير مسموحة.")
+    if parsed.port not in (None, 80, 443):
+        raise ValueError("المنافذ المسموحة للفحص هي 80 و443 فقط.")
     host = parsed.hostname.encode("idna").decode("ascii")
     addresses = _public_addresses(host)
     return parsed, host, addresses
@@ -72,7 +74,7 @@ async def terminal_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "/http URL — طلب HTTP آمن GET/HEAD\n"
         "/ipinfo IP — معلومات عنوان IP وReverse DNS\n"
         "/qr TEXT — إنشاء QR Code\n"
-        "/json JSON — تنسيق والتحقق من JSON\n"
+        "/json JSON — تنسيق والتحقق من JSON\n        "/api URL — اختبار API بطلب GET للقراءة فقط\n"
         "/workspace — عرض ملفات مساحة العمل\n"
         "/workspace mkdir NAME — إنشاء مجلد\n"
         "/workspace read NAME — قراءة ملف نصي\n"
