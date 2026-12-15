@@ -49,6 +49,8 @@ from dev_lab import inspect_python_source
 from monitor_tools import health_snapshot
 from task_orchestrator import detect_task
 from smm_views import register as register_smm_views
+from code_runner import register_code_runner
+from vip_access import init_vip_db, vip_command, vip_activation_input, vip_status_command, vip_cancel_command
 
 from admin import (
     admin_command,
@@ -181,6 +183,7 @@ def main_menu_keyboard():
         [InlineKeyboardButton("🧰 Developer Tools", callback_data="menu:tools"),
          InlineKeyboardButton("🛡 Security Center", callback_data="menu:security")],
         [InlineKeyboardButton("🧩 Altify Tools", callback_data="menu:altify")],
+        [InlineKeyboardButton("🔐 CHECKER VIP", callback_data="menu:vip")],
         [InlineKeyboardButton("📸 Instagram Support", callback_data="ig:start")],
         [InlineKeyboardButton("🔓 Facebook Account Appeal", callback_data="fb:start")],
         [InlineKeyboardButton("📚 Commands", callback_data="menu:commands"),
@@ -222,6 +225,13 @@ MENU_PANELS = {
         "/code — كتابة كود\n/debug — تصحيح خطأ\n/explain — شرح\n"
         "/optimize — تحسين\n/review — مراجعة\n/build — تخطيط وبناء\n"
         "/status — حالة البوت\n/health — فحص موارد التشغيل\n/search — بحث ويب بالمصادر\n/pycheck — فحص تركيب Python\n/reset — مسح ذاكرتك\n/tiktok — تحميل فيديو تيك توك\n/instagram — تجهيز طلب استئناف إنستجرام\n/trig — حاسبة المثلثات\n/ytmoney — حاسبة أرباح يوتيوب"
+    ),
+    "vip": (
+        "🔐 CHECKER VIP\n\n"
+        "تفعيل اشتراكك أو فتح خدمة CHECKER VIP.\n"
+        "استخدم /vip لربط كود التفعيل بحساب تيليجرام.\n"
+        "استخدم /vipstatus لمراجعة حالة الاشتراك.\n"
+        "لو واجهت مشكلة في الاتصال بسيرفر التفعيل، جرّب لاحقًا."
     ),
     "settings": (
         "⚙️ SETTINGS\n\n"
@@ -565,6 +575,10 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "أرسل صورة لتحليلها وقراءة النص الموجود فيها.\n"
             "/tiktok LINK\n"
 
+            "/run python CODE أو /run javascript CODE أو /run bash CODE (يتطلب مشغلًا معزولًا)\n"
+            "/runtimes - اللغات المتاحة فعليًا في مشغل الأكواد\n"
+            "/vip - تفعيل/فتح CHECKER VIP\n"
+            "/vipstatus - حالة اشتراك CHECKER VIP\n"
             "/admin /stats /ban USER_ID /unban USER_ID (للمالك فقط)"
         )
 
@@ -853,7 +867,7 @@ async def websec_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     url = " ".join(context.args).strip()
     if not url:
         await message.reply_text(
-            "استخدم: /websec https://example.com\\n"
+            "استخدم: /websec https://example.com\n"
             "يفحص HTTPS وترويسات الحماية والكوكيز بشكل سلبي فقط. "
             "استخدمه على موقع تملكه أو لديك تصريح بفحصه."
         )
@@ -1057,6 +1071,8 @@ async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     text = message.text.strip()
+    if await vip_activation_input(update, context):
+        return
     if await instagram_support_input(update, context):
         return
     if await facebook_appeal_input(update, context):
@@ -1269,6 +1285,7 @@ async def error_handler(update: object, context: ContextTypes.DEFAULT_TYPE):
 
 async def post_init(application: Application):
     init_db()
+    init_vip_db()
     logger.info("MOSTAFA AI database initialized")
 
 
@@ -1283,9 +1300,13 @@ def main():
         .build()
     )
     register_smm_views(app)
+    register_code_runner(app)
 
     app.add_handler(MessageHandler(filters.ALL, user_guard), group=-1)
     app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("vip", vip_command))
+    app.add_handler(CommandHandler("vipstatus", vip_status_command))
+    app.add_handler(CommandHandler("cancel", vip_cancel_command))
     app.add_handler(CommandHandler("help", help_command))
     app.add_handler(CommandHandler("menu", menu_command))
     app.add_handler(CallbackQueryHandler(menu_callback, pattern=r"^menu:"))
@@ -1311,6 +1332,7 @@ def main():
     app.add_handler(CommandHandler("ytmoney", ytmoney_command))
     app.add_handler(MessageHandler(filters.VOICE, voice_message))
     app.add_handler(MessageHandler(filters.PHOTO | filters.Document.IMAGE, image_message))
+    app.add_handler(MessageHandler(filters.Document.ALL & filters.CaptionRegex(r"^/archive(?:@\w+)?(?:\s|$)"), archive_command))
     app.add_handler(MessageHandler(filters.Document.ALL, document_message))
     app.add_handler(MessageHandler(filters.TEXT & filters.Regex(r"^https?://(?:www\.)?(?:tiktok\.com|vm\.tiktok\.com|vt\.tiktok\.com)/"), tiktok_link_message))
     for command in ("code", "debug", "explain", "optimize", "review", "build"):
