@@ -289,6 +289,50 @@ async def sql_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await msg.reply_text("❌ SQL error: " + str(exc)[:500])
 
 
+
+async def api_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Read-only JSON API tester; GET only, public destinations, no redirects."""
+    msg = update.effective_message
+    target = " ".join(context.args).strip()
+    if not msg:
+        return
+    if not target:
+        await msg.reply_text("الاستخدام: /api https://api.example.com/endpoint")
+        return
+    try:
+        parsed, host, addresses = await asyncio.to_thread(_safe_target, target)
+        def fetch_json():
+            response = requests.get(
+                parsed.geturl(), timeout=(5, 10), allow_redirects=False, stream=True,
+                headers={"Accept": "application/json", "User-Agent": "MOSTAFA-AI-API-Inspector/1.0"},
+            )
+            try:
+                chunks = []
+                size = 0
+                for chunk in response.iter_content(1024):
+                    size += len(chunk)
+                    if size > 12000:
+                        raise ValueError("استجابة API أكبر من 12KB.")
+                    chunks.append(chunk)
+                raw = b"".join(chunks).decode(response.encoding or "utf-8", errors="replace")
+                return response.status_code, response.headers.get("content-type", ""), raw
+            finally:
+                response.close()
+        status, content_type, raw = await asyncio.to_thread(fetch_json)
+        if "json" not in content_type.lower():
+            await msg.reply_text(f"HTTP {status} — Content-Type: {content_type or 'unknown'}\nالاستجابة ليست JSON.")
+            return
+        parsed_json = json.loads(raw)
+        pretty = json.dumps(parsed_json, ensure_ascii=False, indent=2)
+        await msg.reply_text(
+            f"🧪 API GET TEST\nHost: {host}\nResolved: {', '.join(addresses)}\n"
+            f"HTTP: {status}\n<pre>{_html(pretty[:3000])}</pre>",
+            parse_mode="HTML",
+        )
+    except Exception as exc:
+        await msg.reply_text("❌ API test failed: " + str(exc)[:500])
+
+
 async def sandbox_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     msg = update.effective_message
     if not msg:
@@ -346,7 +390,7 @@ def register_terminal_suite(application: Application):
     handlers = [
         ("terminal", terminal_command), ("dns", dns_command), ("ssl", ssl_command),
         ("http", http_command), ("ipinfo", ipinfo_command), ("qr", qr_command),
-        ("json", json_command), ("workspace", workspace_command), ("sql", sql_command),
+        ("json", json_command), ("api", api_command), ("workspace", workspace_command), ("sql", sql_command),
         ("sandbox", sandbox_command), ("archive", archive_command),
     ]
     for command, callback in handlers:
