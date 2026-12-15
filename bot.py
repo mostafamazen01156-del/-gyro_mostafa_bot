@@ -227,12 +227,12 @@ MENU_PANELS = {
         "/start — البداية\n/help — المساعدة\n/menu — القائمة\n"
         "/code — كتابة كود\n/debug — تصحيح خطأ\n/explain — شرح\n"
         "/optimize — تحسين\n/review — مراجعة\n/build — تخطيط وبناء\n"
-        "/status — حالة البوت\n/health — فحص موارد التشغيل\n/search — بحث ويب بالمصادر\n/pycheck — فحص تركيب Python\n/reset — مسح ذاكرتك\n/tiktok — تحميل فيديو تيك توك\n/instagram — تجهيز طلب استئناف إنستجرام\\n/iginfo username — معلومات الحساب العامة\n/trig — حاسبة المثلثات\n/ytmoney — حاسبة أرباح يوتيوب"
+        "/status — حالة البوت\n/health — فحص موارد التشغيل\n/search — بحث ويب بالمصادر\n/pycheck — فحص تركيب Python\n/reset — مسح ذاكرتك\n/tiktok — تحميل فيديو تيك توك\n/instagram — تجهيز طلب استئناف إنستجرام\n/iginfo username — معلومات الحساب العامة\n/trig — حاسبة المثلثات\n/ytmoney — حاسبة أرباح يوتيوب"
     ),
     "iginfo": (
-        "🔎 PUBLIC INSTAGRAM INFO\\n\\n"
-        "استخدم /iginfo username لعرض المعلومات العامة لحساب واحد تختاره.\\n"
-        "يعرض الاسم والمتابعين والمنشورات والتوثيق وحالة الخصوصية إذا أتاح Instagram البيانات.\\n"
+        "🔎 PUBLIC INSTAGRAM INFO\n\n"
+        "استخدم /iginfo username لعرض المعلومات العامة لحساب واحد تختاره.\n"
+        "يعرض الاسم والمتابعين والمنشورات والتوثيق وحالة الخصوصية إذا أتاح Instagram البيانات.\n"
         "لا يفحص توفر Gmail أو يستدعي استرداد الحسابات أو يجمع حسابات عشوائية."
     ),
     "vip": (
