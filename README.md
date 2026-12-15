@@ -139,3 +139,16 @@ The bot registers a safe terminal-style command set through `smm_views.register`
 - `/sandbox` — reports whether an isolated runner is configured. Arbitrary shell/code execution is intentionally not run inside the bot process.
 
 Set persistent Railway storage for the workspace and SQLite lab if files must survive redeploys. A real Python/JavaScript sandbox still requires a separately deployed, isolated container runner; setting `SANDBOX_API_URL` alone does not enable execution.
+
+
+## Isolated code execution
+
+- `/run python CODE`, `/run javascript CODE`, and `/run bash CODE` send source to a separately deployed Piston-compatible runner.
+- Upload a UTF-8 `.py`, `.js`, `.mjs`, `.sh`, or `.bash` file with caption `/runfile` to execute it remotely.
+- `/runtimes` lists runtimes actually advertised by the configured runner.
+- The Telegram bot process never evaluates submitted source. Each remote execution is bounded by an 8-second run limit, 128 MB requested memory limit, 32 KB source limit, and a per-user cooldown.
+- Configure `CODE_RUNNER_URL` to the private HTTPS endpoint of a Piston-compatible service. Optionally set `CODE_RUNNER_TOKEN` if the service is protected by bearer authentication.
+- The runner itself MUST enforce container/process isolation, disable outbound networking, apply CPU/memory/PID/filesystem limits, and run without access to bot secrets or persistent bot volumes. Do not expose an unauthenticated runner to the public internet.
+- This repository change adds the integration only. Execution remains unavailable until the separate runner is deployed, secured, and configured. The bot must not claim code was run when the runner is missing.
+
+Facebook appeal handling now creates a user-reviewed draft and links to the official help center; it no longer POSTs personal details to an undocumented endpoint or treats HTTP 200 as proof an appeal was accepted.
