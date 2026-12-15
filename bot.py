@@ -52,7 +52,6 @@ from monitor_tools import health_snapshot
 from task_orchestrator import detect_task
 from smm_views import register as register_smm_views
 from code_runner import register_code_runner
-from vip_access import init_vip_db, vip_command, vip_activation_input, vip_status_command, vip_cancel_command
 
 from admin import (
     admin_command,
@@ -230,10 +229,9 @@ MENU_PANELS = {
     ),
     "vip": (
         "🔐 CHECKER VIP\n\n"
-        "تفعيل اشتراكك أو فتح خدمة CHECKER VIP.\n"
-        "استخدم /vip لربط كود التفعيل بحساب تيليجرام.\n"
-        "استخدم /vipstatus لمراجعة حالة الاشتراك.\n"
-        "لو واجهت مشكلة في الاتصال بسيرفر التفعيل، جرّب لاحقًا."
+        "ملف CHECKER VIP الذي أرسلته يعمل كأداة مستقلة.\n"
+        "لن يطلب MOSTAFA AI كود اشتراك أو يفرض تفعيل VIP على استخدام البوت.\n"
+        "تشغيل الملف نفسه يظل خاضعًا لطريقة عمله وإعداداته الأصلية."
     ),
     "settings": (
         "⚙️ SETTINGS\n\n"
@@ -579,8 +577,6 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
             "/run python CODE أو /run javascript CODE أو /run bash CODE (يتطلب مشغلًا معزولًا)\n"
             "/runtimes - اللغات المتاحة فعليًا في مشغل الأكواد\n"
-            "/vip - تفعيل/فتح CHECKER VIP\n"
-            "/vipstatus - حالة اشتراك CHECKER VIP\n"
             "/admin /stats /ban USER_ID /unban USER_ID (للمالك فقط)"
         )
 
@@ -1152,8 +1148,6 @@ async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     text = message.text.strip()
-    if await vip_activation_input(update, context):
-        return
     if await instagram_support_input(update, context):
         return
     if await facebook_appeal_input(update, context):
@@ -1366,7 +1360,6 @@ async def error_handler(update: object, context: ContextTypes.DEFAULT_TYPE):
 
 async def post_init(application: Application):
     init_db()
-    init_vip_db()
     logger.info("MOSTAFA AI database initialized")
 
 
@@ -1385,9 +1378,6 @@ def main():
 
     app.add_handler(MessageHandler(filters.ALL, user_guard), group=-1)
     app.add_handler(CommandHandler("start", start))
-    app.add_handler(CommandHandler("vip", vip_command))
-    app.add_handler(CommandHandler("vipstatus", vip_status_command))
-    app.add_handler(CommandHandler("cancel", vip_cancel_command))
     app.add_handler(CommandHandler("help", help_command))
     app.add_handler(CommandHandler("menu", menu_command))
     app.add_handler(CallbackQueryHandler(menu_callback, pattern=r"^menu:"))
@@ -1422,7 +1412,6 @@ def main():
     app.add_handler(CommandHandler("stats", stats_command))
     app.add_handler(CommandHandler("ban", ban_command))
     app.add_handler(CommandHandler("unban", unban_command))
-    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, vip_activation_input))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, chat))
     app.add_error_handler(error_handler)
 
