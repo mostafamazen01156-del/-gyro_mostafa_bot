@@ -31,7 +31,7 @@ def get_float_env(name: str, default: float, minimum: float = 1.0) -> float:
 
 
 BOT_TOKEN = get_required_env("BOT_TOKEN")
-OPENROUTER_API_KEY = get_required_env("OPENROUTER_API_KEY")
+OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "").strip()  # Optional while testing Gemini Web
 
 ADMIN_IDS_RAW = os.getenv("ADMIN_IDS", "")
 ADMIN_IDS = {
