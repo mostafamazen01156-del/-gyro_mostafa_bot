@@ -258,4 +258,4 @@ def register_code_runner(application: Application):
     application.add_handler(CommandHandler("run", run_command))
     application.add_handler(CommandHandler("runtimes", runtimes_command))
     from telegram.ext import MessageHandler, filters
-    application.add_handler(MessageHandler(filters.Document.ALL & filters.CaptionRegex(r"^/runfile(?:@\\w+)?(?:\\s|$)"), run_file_command))
+    application.add_handler(MessageHandler(filters.Document.ALL & filters.CaptionRegex(r"^/runfile(?:@\w+)?(?:\s|$)"), run_file_command))
