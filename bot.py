@@ -180,6 +180,7 @@ def main_menu_keyboard():
         [InlineKeyboardButton("🧰 Developer Tools", callback_data="menu:tools"),
          InlineKeyboardButton("🛡 Security Center", callback_data="menu:security")],
         [InlineKeyboardButton("🧩 Altify Tools", callback_data="menu:altify")],
+        [InlineKeyboardButton("📸 Instagram Support", callback_data="ig:start")],
         [InlineKeyboardButton("📚 Commands", callback_data="menu:commands"),
          InlineKeyboardButton("⚙️ Settings", callback_data="menu:settings")],
         [InlineKeyboardButton("ℹ️ About", callback_data="menu:about")],
@@ -218,7 +219,7 @@ MENU_PANELS = {
         "/start — البداية\n/help — المساعدة\n/menu — القائمة\n"
         "/code — كتابة كود\n/debug — تصحيح خطأ\n/explain — شرح\n"
         "/optimize — تحسين\n/review — مراجعة\n/build — تخطيط وبناء\n"
-        "/status — حالة البوت\n/health — فحص موارد التشغيل\n/search — بحث ويب بالمصادر\n/pycheck — فحص تركيب Python\n/reset — مسح ذاكرتك\n/tiktok — تحميل فيديو تيك توك\n/trig — حاسبة المثلثات\n/ytmoney — حاسبة أرباح يوتيوب"
+        "/status — حالة البوت\n/health — فحص موارد التشغيل\n/search — بحث ويب بالمصادر\n/pycheck — فحص تركيب Python\n/reset — مسح ذاكرتك\n/tiktok — تحميل فيديو تيك توك\n/instagram — تجهيز طلب استئناف إنستجرام\n/trig — حاسبة المثلثات\n/ytmoney — حاسبة أرباح يوتيوب"
     ),
     "settings": (
         "⚙️ SETTINGS\n\n"
@@ -246,6 +247,80 @@ MENU_PANELS = {
         "تفاصيل الاستيراد والترخيص داخل third_party/altify/."
     ),
 }
+
+
+async def instagram_support_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    message = update.effective_message
+    if message:
+        context.user_data["instagram_support_step"] = "username"
+        await message.reply_text(
+            "📸 Instagram Support\n\nاكتب اسم المستخدم فقط (بدون @ إذا أمكن). لا ترسل كلمة مرور أو كود تحقق.",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("إلغاء", callback_data="ig:cancel")]])
+        )
+
+
+async def instagram_support_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    if not query:
+        return
+    await query.answer()
+    if query.data == "ig:cancel":
+        context.user_data.pop("instagram_support_step", None)
+        context.user_data.pop("instagram_support_username", None)
+        await query.edit_message_text("تم إلغاء تجهيز طلب الاستئناف.\nاستخدم /menu للعودة للقائمة.")
+        return
+    context.user_data["instagram_support_step"] = "username"
+    context.user_data.pop("instagram_support_username", None)
+    await query.message.reply_text(
+        "📸 Instagram Support\n\nاكتب اسم المستخدم فقط (بدون @ إذا أمكن). لا ترسل كلمة مرور أو كود تحقق.",
+        reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("إلغاء", callback_data="ig:cancel")]])
+    )
+
+
+async def instagram_support_input(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+    message = update.effective_message
+    if not message or not message.text:
+        return False
+    step = context.user_data.get("instagram_support_step")
+    if not step:
+        return False
+    value = message.text.strip()
+    if value.casefold() in {"/cancel", "إلغاء", "الغاء"}:
+        context.user_data.pop("instagram_support_step", None)
+        context.user_data.pop("instagram_support_username", None)
+        await message.reply_text("تم الإلغاء. استخدم /menu للعودة للقائمة.")
+        return True
+    if step == "username":
+        username = value.lstrip("@")
+        if len(username) < 1 or len(username) > 30 or not all(c.isalnum() or c in "._" for c in username):
+            await message.reply_text("اسم المستخدم غير صالح. أرسله بدون @، أو اكتب /cancel للإلغاء.")
+            return True
+        context.user_data["instagram_support_username"] = username
+        context.user_data["instagram_support_step"] = "issue"
+        await message.reply_text("اكتب وصفًا مختصرًا للمشكلة أو رسالة الحظر التي ظهرت لك:")
+        return True
+    if step == "issue":
+        username = context.user_data.get("instagram_support_username", "")
+        issue = value[:1500]
+        context.user_data.pop("instagram_support_step", None)
+        context.user_data.pop("instagram_support_username", None)
+        draft = (
+            "مرحبًا فريق Instagram،\n\n"
+            f"أرغب في طلب مراجعة القرار المتعلق بحسابي @{username}.\n"
+            f"تفاصيل المشكلة: {issue}\n\n"
+            "أرجو مراجعة الحساب وإفادتي بسبب التقييد والخطوات المطلوبة لاستعادة الوصول، إذا كان ذلك ممكنًا.\n\n"
+            "شكرًا لكم."
+        )
+        await message.reply_text(
+            "✅ جهزت لك مسودة استئناف، ولم يتم إرسال أي بيانات تلقائيًا.\n\n"
+            + draft + "\n\n"
+            + "قدّم الطلب من مركز مساعدة Instagram الرسمي: https://help.instagram.com/\n"
+            + "لا تشارك كلمة المرور أو أكواد تسجيل الدخول مع أي شخص.",
+            disable_web_page_preview=True
+        )
+        return True
+    context.user_data.pop("instagram_support_step", None)
+    return False
 
 
 async def menu_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -864,6 +939,8 @@ async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     text = message.text.strip()
+    if await instagram_support_input(update, context):
+        return
     normalized = text.casefold()
     upper_text = text.upper()
     if normalized == "menu" or "/menu" == normalized:
@@ -1092,6 +1169,8 @@ def main():
     app.add_handler(CommandHandler("help", help_command))
     app.add_handler(CommandHandler("menu", menu_command))
     app.add_handler(CallbackQueryHandler(menu_callback, pattern=r"^menu:"))
+    app.add_handler(CallbackQueryHandler(instagram_support_callback, pattern=r"^ig:"))
+    app.add_handler(CommandHandler("instagram", instagram_support_command))
     app.add_handler(CommandHandler("status", status_command))
     app.add_handler(CommandHandler("health", health_command))
     app.add_handler(CommandHandler("monitor", health_command))
