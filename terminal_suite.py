@@ -81,7 +81,7 @@ async def terminal_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "/workspace write NAME | TEXT — كتابة ملف نصي\n"
         "/sql SELECT... — استعلام SELECT على قاعدة مختبر منفصلة\n"
         "/archive — تعليمات فحص ZIP\n"
-        "/sandbox — حالة مشغل الأكواد المعزول\n\n"
+        "/sandbox — حالة مشغل الأكواد المعزول\n/run python CODE — تشغيل عبر مشغل خارجي معزول\n/runfile — تشغيل ملف سكربت مرفق مع تعليق /runfile\n/runtimes — عرض اللغات المتاحة في المشغل\n\n"
         "تنفيذ أوامر shell العشوائية وتشغيل كود المستخدم غير مفعّلين داخل البوت."
     )
 
