@@ -5,6 +5,8 @@ import requests
 import shutil
 import tempfile
 import time
+import tarfile
+import zipfile
 from urllib.parse import urlparse
 
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
@@ -748,6 +750,85 @@ async def handle_github_repository_request(message, user_id: int, request: str):
         if temp_dir:
             shutil.rmtree(temp_dir, ignore_errors=True)
 
+
+
+async def archive_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Inspect an uploaded archive's manifest without extracting or executing files."""
+    message = update.effective_message
+    user = update.effective_user
+    doc = message.document if message else None
+    if not message or not user or not doc:
+        return
+    if doc.file_size and doc.file_size > 20 * 1024 * 1024:
+        await message.reply_text("حجم الأرشيف أكبر من 20 ميجابايت.")
+        return
+
+    filename = os.path.basename(doc.file_name or "archive.bin")
+    status = await message.reply_text("📦 بفحص قائمة ملفات الأرشيف بشكل آمن...")
+    temp_dir = tempfile.mkdtemp(prefix="mostafa_archive_")
+    try:
+        telegram_file = await context.bot.get_file(doc.file_id)
+        path = os.path.join(temp_dir, filename)
+        await telegram_file.download_to_drive(path)
+
+        entries = []
+        total_size = 0
+        archive_kind = None
+        if zipfile.is_zipfile(path):
+            archive_kind = "ZIP"
+            with zipfile.ZipFile(path) as archive:
+                for item in archive.infolist()[:1000]:
+                    name = item.filename
+                    normalized = name.replace("\\", "/")
+                    unsafe = normalized.startswith("/") or any(
+                        part == ".." for part in normalized.split("/")
+                    )
+                    entries.append((name, item.file_size, unsafe))
+                    total_size += item.file_size
+        else:
+            try:
+                with tarfile.open(path, mode="r:*") as archive:
+                    archive_kind = "TAR"
+                    for index, item in enumerate(archive):
+                        if index >= 1000:
+                            break
+                        name = item.name
+                        normalized = name.replace("\\", "/")
+                        unsafe = normalized.startswith("/") or any(
+                            part == ".." for part in normalized.split("/")
+                        )
+                        entries.append((name, item.size, unsafe))
+                        total_size += item.size
+            except (tarfile.TarError, OSError):
+                archive_kind = None
+
+        if archive_kind is None:
+            await status.edit_text(
+                "❌ الملف مش أرشيف ZIP أو TAR مدعوم، أو الأرشيف تالف. لم يتم فك ضغطه."
+            )
+            return
+
+        lines = [
+            f"📦 نوع الأرشيف: {archive_kind}",
+            f"الملف: {filename}",
+            f"عدد العناصر المعروضة: {len(entries)}"
+            + (" (تم تحديد العرض بأول 1000 عنصر)" if len(entries) == 1000 else ""),
+            f"الحجم الأصلي الإجمالي المعلن: {total_size:,} bytes",
+            "",
+            "محتويات الأرشيف:",
+        ]
+        for name, size, unsafe in entries[:80]:
+            label = " ⚠️ مسار غير آمن" if unsafe else ""
+            lines.append(f"• {name[:180]} — {size:,} bytes{label}")
+        if len(entries) > 80:
+            lines.append(f"... و{len(entries) - 80} عنصرًا آخر.")
+        lines.append("\nملاحظة: تم فحص أسماء الملفات فقط؛ لم يتم فك الضغط أو تشغيل أي ملف.")
+        await status.edit_text("\n".join(lines)[:3900])
+    except Exception:
+        logger.exception("Archive inspection failed")
+        await status.edit_text("❌ تعذر فحص الأرشيف. تأكد أنه سليم وحاول مرة أخرى.")
+    finally:
+        shutil.rmtree(temp_dir, ignore_errors=True)
 
 
 async def document_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
