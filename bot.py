@@ -50,6 +50,7 @@ from monitor_tools import health_snapshot
 from task_orchestrator import detect_task
 from smm_views import register as register_smm_views
 from code_runner import register_code_runner
+from vip_access import init_vip_db, vip_command, vip_activation_input, vip_status_command
 
 from admin import (
     admin_command,
@@ -1060,6 +1061,8 @@ async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     text = message.text.strip()
+    if await vip_activation_input(update, context):
+        return
     if await instagram_support_input(update, context):
         return
     if await facebook_appeal_input(update, context):
@@ -1272,6 +1275,7 @@ async def error_handler(update: object, context: ContextTypes.DEFAULT_TYPE):
 
 async def post_init(application: Application):
     init_db()
+    init_vip_db()
     logger.info("MOSTAFA AI database initialized")
 
 
@@ -1290,6 +1294,8 @@ def main():
 
     app.add_handler(MessageHandler(filters.ALL, user_guard), group=-1)
     app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("vip", vip_command))
+    app.add_handler(CommandHandler("vipstatus", vip_status_command))
     app.add_handler(CommandHandler("help", help_command))
     app.add_handler(CommandHandler("menu", menu_command))
     app.add_handler(CallbackQueryHandler(menu_callback, pattern=r"^menu:"))
