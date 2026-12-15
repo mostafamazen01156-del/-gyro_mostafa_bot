@@ -42,6 +42,7 @@ from github_repo import download_github_repository, split_archive_for_telegram, 
 
 from file_center import inspect_file
 from website_scraper import extract_page_text
+from web_security_audit import audit_public_website
 from research_tools import search_web
 from dev_lab import inspect_python_source
 from monitor_tools import health_snapshot
@@ -207,9 +208,10 @@ MENU_PANELS = {
     ),
     "security": (
         "🛡 SECURITY CENTER\n\n"
-        "مراجعة الكود الآمن • فحص الإعدادات والصلاحيات • التحقق من المدخلات "
-        "• تدقيق الاعتماديات • تحليل السجلات • تشخيص الشبكات المصرح بها.\n\n"
-        "يقتصر الاستخدام العملي على الأنظمة التي تملكها أو لديك إذن بفحصها."
+        "مراجعة الكود • فحص الإعدادات والصلاحيات • التحقق من المدخلات "
+        "• تدقيق الاعتماديات • تحليل السجلات • تشخيص الشبكات المصرح بها.\n"
+        "استخدم /security لكود Python و /websec URL لفحص HTTPS وترويسات موقعك بشكل سلبي.\n\n"
+        "الفحص محدود بالمؤشرات الأساسية ولا ينفذ استغلالًا أو هجومًا."
     ),
     "commands": (
         "📚 COMMAND DIRECTORY\n\n"
@@ -651,6 +653,27 @@ async def security_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await message.reply_text("\n".join(lines)[:3900])
 
 
+async def websec_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    message = update.effective_message
+    if not message:
+        return
+    url = " ".join(context.args).strip()
+    if not url:
+        await message.reply_text(
+            "استخدم: /websec https://example.com\\n"
+            "يفحص HTTPS وترويسات الحماية والكوكيز بشكل سلبي فقط. "
+            "استخدمه على موقع تملكه أو لديك تصريح بفحصه."
+        )
+        return
+    status = await message.reply_text("🛡️ بفحص إعدادات الموقع الأساسية...")
+    try:
+        report = await asyncio.to_thread(audit_public_website, url)
+        await status.edit_text(report)
+    except Exception as exc:
+        logger.info("Website security audit failed: %s", str(exc)[:250])
+        await status.edit_text("❌ تعذر إكمال الفحص: " + str(exc)[:500])
+
+
 async def database_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     message = update.effective_message
     user = update.effective_user
@@ -1077,6 +1100,7 @@ def main():
     app.add_handler(CommandHandler("search", research_command))
     app.add_handler(CommandHandler("translate", translate_command))
     app.add_handler(CommandHandler("security", security_command))
+    app.add_handler(CommandHandler("websec", websec_command))
     app.add_handler(CommandHandler("db", database_command))
     app.add_handler(CommandHandler("analyze", analyze_website_command))
     app.add_handler(CommandHandler("reset", reset))
