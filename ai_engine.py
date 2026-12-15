@@ -96,6 +96,7 @@ GEMINI_URL = (
 )
 GEMINI_COOKIES = os.getenv("GEMINI_COOKIES", "").strip()
 GEMINI_AT = os.getenv("GEMINI_AT", "").strip()
+GEMINI_AT_PREFIX = os.getenv("GEMINI_AT_PREFIX", "AD1_LW54Xy6Jn-ag58IsMOoVwM0q").strip()
 REQUEST_TIMEOUT = float(os.getenv("AI_TIMEOUT_SECONDS", "90"))
 
 
@@ -147,36 +148,66 @@ def _extract_answer(raw: str) -> str:
 
 
 def _request_gemini(prompt: str) -> str:
+    # Based on the request format supplied by the project owner.
     headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
-        "Accept-Language": "ar,en-US;q=0.9,en;q=0.8",
-        "Origin": "https://gemini.google.com",
-        "Referer": "https://gemini.google.com/",
+        "User-Agent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Mobile Safari/537.36",
+        "sec-ch-ua": '"Chromium";v="137", "Not/A)Brand";v="24"',
+        "x-goog-ext-525005358-jspb": '["89A40A2D-E5BD-4DDF-B331-3CB799D8BC34",1]',
+        "x-same-domain": "1",
+        "sec-ch-ua-arch": '""',
+        "sec-ch-ua-platform-version": '"14.0.0"',
+        "sec-ch-ua-full-version-list": '"Chromium";v="137.0.7337.0", "Not/A)Brand";v="24.0.0.0"',
+        "sec-ch-ua-bitness": '""',
+        "sec-ch-ua-model": '"Infinix X6833B"',
+        "sec-ch-ua-wow64": "?0",
+        "sec-ch-ua-platform": '"Android"',
+        "x-goog-ext-525001261-jspb": '[1,null,null,null,"fbb127bbb056c959",null,null,0,[4,5,6,8],null,null,1,null,null,1,1,"D4E00E0A-84A2-482B-ABF8-EF44842DEA08"]',
+        "x-goog-ext-73010989-jspb": "[0]",
+        "sec-ch-ua-mobile": "?1",
+        "sec-ch-ua-full-version": '"137.0.7337.0"',
+        "x-goog-ext-73010990-jspb": "[0,0,0]",
+        "origin": "https://gemini.google.com",
+        "x-client-data": "CPHhygE=",
+        "sec-fetch-site": "same-origin",
+        "sec-fetch-mode": "cors",
+        "sec-fetch-dest": "empty",
+        "referer": "https://gemini.google.com/",
+        "accept-language": "ar-IQ,ar;q=0.9,en-US;q=0.8,en;q=0.7",
         "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
     }
     if GEMINI_COOKIES:
         headers["Cookie"] = GEMINI_COOKIES
 
-    # Experimental request format: Google's Gemini web endpoint is private and may change.
+    # The at value is session-bound and may expire; configure GEMINI_AT in hosting
+    # when a current value is available. The timestamp fallback is not guaranteed.
+    at_value = GEMINI_AT or f"{GEMINI_AT_PREFIX}:{time.time()}"
+    nested_request = json.dumps([[prompt, 0]], ensure_ascii=False, separators=(",", ":"))
     request_data = {
-        "f.req": json.dumps([None, json.dumps([prompt], ensure_ascii=False)], ensure_ascii=False),
-        "at": GEMINI_AT,
+        "f.req": json.dumps([None, nested_request], ensure_ascii=False, separators=(",", ":")),
+        "at": at_value,
     }
+
     response = requests.post(
         GEMINI_URL,
-        headers=headers,
+        params={},
         data=request_data,
+        headers=headers,
         timeout=REQUEST_TIMEOUT,
     )
     response.raise_for_status()
+
+    # Preserve the supplied extraction pattern, but handle an empty match safely.
+    all_texts = re.findall(r'"([^"]{30,}[\u0621-\u064A]+[^"]*)"', response.text)
+    if all_texts:
+        return max(all_texts, key=len).strip()
+
     answer = _extract_answer(response.text)
     if not answer:
         raise RuntimeError(
-            "Gemini Web لم يرجع نصًا قابلًا للاستخراج. قد تكون صيغة الطلب تغيرت "
-            "أو أن جلسة Google (Cookies/at) مطلوبة."
+            "Gemini Web لم يرجع نصًا قابلًا للاستخراج. قد تكون قيمة at انتهت "
+            "أو أن Cookies/جلسة Google مطلوبة أو أن صيغة endpoint تغيّرت."
         )
     return answer
-
 
 async def ask_ai(
     question: str,
