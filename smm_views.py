@@ -154,6 +154,8 @@ async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 def register(application: Application) -> None:
+    from terminal_suite import register_terminal_suite
+    register_terminal_suite(application)
     handler = ConversationHandler(
         entry_points=[CommandHandler("views", start)],
         states={
