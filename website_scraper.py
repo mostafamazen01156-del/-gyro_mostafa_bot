@@ -96,7 +96,7 @@ def extract_page_text(url, max_chars=12000):
     if media_type and media_type not in {"text/html", "application/xhtml+xml"}:
         raise ValueError("الرابط لا يشير إلى صفحة HTML قابلة للقراءة.")
     encoding = "utf-8"
-    charset_match = re.search(r"charset=([\\w-]+)", content_type or "", re.I)
+    charset_match = re.search(r"charset=([\w-]+)", content_type or "", re.I)
     if charset_match:
         encoding = charset_match.group(1)
     html = data.decode(encoding, errors="replace")
