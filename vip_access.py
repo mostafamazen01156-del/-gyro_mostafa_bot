@@ -137,6 +137,18 @@ async def vip_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data["vip_activation_pending"] = True
 
 
+async def vip_cancel_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Cancel an in-progress VIP activation flow."""
+    message = update.effective_message
+    if not message:
+        return
+    was_pending = bool(context.user_data.pop("vip_activation_pending", None))
+    if was_pending:
+        await message.reply_text("تم إلغاء تفعيل CHECKER VIP.")
+    else:
+        await message.reply_text("مفيش عملية تفعيل VIP شغالة حاليًا.")
+
+
 async def vip_activation_input(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
     message = update.effective_message
     user = update.effective_user
