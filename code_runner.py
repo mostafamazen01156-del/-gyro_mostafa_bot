@@ -45,7 +45,7 @@ def _runner_base_url():
             "Piston معزولة؛ لن أشغّل الكود داخل عملية البوت."
         )
     parsed = urlparse(raw)
-    if parsed.scheme != "https" and parsed.hostname not in {"localhost", "127.0.0.1"}:
+    if parsed.scheme != "https" and parsed.hostname not in {"localhost", "127.0.0.1"} and not (parsed.scheme == "http" and (parsed.hostname or "").endswith(".railway.internal")):
         raise RunnerError("عنوان مشغل الأكواد يجب أن يستخدم HTTPS.")
     if not parsed.netloc:
         raise RunnerError("عنوان CODE_RUNNER_URL غير صالح.")
@@ -226,7 +226,7 @@ async def run_file_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         ]
         if error:
             report.extend(["", "STDERR:", error])
-        await status_message.edit_text("\\n".join(report)[:3900])
+        await status_message.edit_text("\n".join(report)[:3900])
     except RunnerError as exc:
         await message.reply_text("⚠️ " + str(exc)[:1500])
     except (httpx.TimeoutException, httpx.RequestError):
