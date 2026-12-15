@@ -50,7 +50,7 @@ from monitor_tools import health_snapshot
 from task_orchestrator import detect_task
 from smm_views import register as register_smm_views
 from code_runner import register_code_runner
-from vip_access import init_vip_db, vip_command, vip_activation_input, vip_status_command
+from vip_access import init_vip_db, vip_command, vip_activation_input, vip_status_command, vip_cancel_command
 
 from admin import (
     admin_command,
@@ -1306,6 +1306,7 @@ def main():
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("vip", vip_command))
     app.add_handler(CommandHandler("vipstatus", vip_status_command))
+    app.add_handler(CommandHandler("cancel", vip_cancel_command))
     app.add_handler(CommandHandler("help", help_command))
     app.add_handler(CommandHandler("menu", menu_command))
     app.add_handler(CallbackQueryHandler(menu_callback, pattern=r"^menu:"))
