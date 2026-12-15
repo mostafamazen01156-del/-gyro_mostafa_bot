@@ -15,7 +15,7 @@ class VipApiValidationTests(unittest.TestCase):
         self.assertEqual(vip_access._normalize_vip_user_id(123), "123")
         self.assertIsNone(vip_access._normalize_vip_user_id(""))
         self.assertIsNone(vip_access._normalize_vip_user_id(True))
-        self.assertIsNone(vip_access._normalize_vip_user_id("bad\\r\\nheader"))
+        self.assertIsNone(vip_access._normalize_vip_user_id("bad" + chr(13) + chr(10) + "header"))
         self.assertIsNone(vip_access._normalize_vip_user_id("x" * 129))
 
     @patch.object(vip_access.requests, "get")
@@ -51,7 +51,7 @@ class VipApiValidationTests(unittest.TestCase):
 
     @patch.object(vip_access.requests, "get")
     def test_client_rejects_non_utf8_body(self, get):
-        response = Mock(status_code=200, content=b"\\xff\\xfe")
+        response = Mock(status_code=200, content=bytes([255, 254]))
         get.return_value = response
 
         state, body = vip_access._fetch_client("user-1")
