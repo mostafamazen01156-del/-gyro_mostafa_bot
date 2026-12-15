@@ -7,6 +7,7 @@ import asyncio
 import io
 import logging
 import os
+import re
 
 import requests
 from telegram import Update
@@ -18,6 +19,19 @@ logger = logging.getLogger("MOSTAFA_AI.vip")
 API_BASE = os.getenv("VIP_API_BASE", "http://185.77.96.1:5000").rstrip("/")
 REQUEST_TIMEOUT = (5, 20)
 MAX_CLIENT_BYTES = 1_000_000
+MAX_VIP_USER_ID_LENGTH = 128
+
+
+def _normalize_vip_user_id(value):
+    """Accept only simple IDs safe to place in an HTTP header."""
+    if isinstance(value, bool) or not isinstance(value, (str, int)):
+        return None
+    value = str(value).strip()
+    if not value or len(value) > MAX_VIP_USER_ID_LENGTH:
+        return None
+    if not re.fullmatch(r"[A-Za-z0-9_.:-]+", value):
+        return None
+    return value
 
 
 def init_vip_db():
@@ -69,7 +83,7 @@ def _check_status(uid):
     except requests.RequestException:
         return "network", {}
     data = _json(response)
-    if response.status_code != 200:
+    if response.status_code != 200 or not data:
         return "invalid", data
     if data.get("is_banned"):
         return "banned", data
@@ -103,7 +117,13 @@ def _fetch_client(uid):
         return "denied", ""
     if len(response.content) > MAX_CLIENT_BYTES:
         return "too_large", ""
-    return "ok", response.text
+    try:
+        client_text = response.content.decode("utf-8")
+    except UnicodeDecodeError:
+        return "denied", ""
+    if not client_text.strip() or "\x00" in client_text:
+        return "denied", ""
+    return "ok", client_text
 
 
 async def vip_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -170,11 +190,11 @@ async def vip_activation_input(update: Update, context: ContextTypes.DEFAULT_TYP
     if status == "network":
         await status_message.edit_text("❌ تعذر الاتصال بسيرفر VIP. حاول مرة أخرى.")
         return True
-    uid = data.get("user_id") if status == 200 else None
+    uid = _normalize_vip_user_id(data.get("user_id")) if status == 200 else None
     if not uid:
         await status_message.edit_text(
             "❌ كود غير صالح أو مرفوض: "
-            + str(data.get("error") or "تحقق من الكود.")
+            + str(data.get("error") or "تحقق من الكود.")[:180]
         )
         return True
 
