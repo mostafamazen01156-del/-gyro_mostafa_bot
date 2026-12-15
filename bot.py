@@ -569,6 +569,8 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
             "/run python CODE أو /run javascript CODE أو /run bash CODE (يتطلب مشغلًا معزولًا)\n"
             "/runtimes - اللغات المتاحة فعليًا في مشغل الأكواد\n"
+            "/vip - تفعيل/فتح CHECKER VIP\n"
+            "/vipstatus - حالة اشتراك CHECKER VIP\n"
             "/admin /stats /ban USER_ID /unban USER_ID (للمالك فقط)"
         )
 
