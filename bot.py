@@ -733,6 +733,54 @@ async def pycheck_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await send_pycheck_result(message, " ".join(context.args).strip())
 
 
+def python_code_context(text: str):
+    """Return safe static-analysis context for Python code embedded in a normal chat message."""
+    message = (text or "").strip()
+    source = ""
+    if "```" in message:
+        blocks = message.split("```")
+        for index in range(1, len(blocks), 2):
+            block = blocks[index]
+            first_line, separator, remainder = block.partition("\n")
+            language = first_line.strip().lower()
+            if language in {"python", "py", "python3"}:
+                source = remainder if separator else ""
+                break
+            if not language and separator and any(
+                token in remainder for token in ("def ", "class ", "import ", "print(", "async def ")
+            ):
+                source = remainder
+                break
+    elif "\n" in message and any(
+        token in message for token in ("def ", "class ", "import ", "from ", "async def ", "print(")
+    ):
+        source = message
+
+    source = source.strip()
+    if not source or len(source) > 200000:
+        return None
+    try:
+        result = inspect_python_source(source)
+    except ValueError:
+        return None
+    if result["ok"]:
+        imports = ", ".join(result.get("imports", [])) or "لا توجد"
+        summary = (
+            "التركيب النحوي سليم. "
+            f"الدوال: {result['functions']}، الكلاسات: {result['classes']}، "
+            f"المكتبات المستوردة: {imports}. "
+            "هذا فحص ثابت فقط ولم يتم تشغيل الكود."
+        )
+    else:
+        summary = "فشل فحص تركيب Python: " + result["message"] + "."
+    return (
+        "نتيجة أداة Code Lab للفحص الثابت للكود الذي أرسله المستخدم: "
+        + summary
+        + "\nاستخدم النتيجة كدليل مساعد، ثم حلل الكود وأجب عن طلب المستخدم نفسه. "
+          "لا تدّعِ أن الكود تم تشغيله أو اختباره."
+    )
+
+
 async def codelab_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Safely inspect submitted Python source without executing it."""
     message = update.effective_message
@@ -850,6 +898,16 @@ async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
             )
         else:
             await handle_image_request(message, user.id, image_bytes, text)
+        return
+
+    code_context = python_code_context(text)
+    if code_context:
+        await process_ai_message(
+            update,
+            context,
+            text + "\n\n[نتيجة الفحص المدمج]\n" + code_context,
+            task_type="review",
+        )
         return
 
     await process_ai_message(update, context, text)
