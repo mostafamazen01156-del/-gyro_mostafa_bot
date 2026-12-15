@@ -174,6 +174,67 @@ async def run_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await message.reply_text("❌ فشل تنفيذ الطلب. راجع سجلات خدمة مشغل الأكواد.")
 
 
+async def run_file_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    message = update.effective_message
+    user = update.effective_user
+    document = message.document if message else None
+    if not message or not user or not document:
+        return
+    filename = (document.file_name or "").lower()
+    extension_languages = {
+        ".py": "python",
+        ".js": "javascript",
+        ".mjs": "javascript",
+        ".sh": "bash",
+        ".bash": "bash",
+    }
+    extension = os.path.splitext(filename)[1]
+    language = extension_languages.get(extension)
+    if not language:
+        await message.reply_text("امتدادات التشغيل المدعومة: .py و.js و.mjs و.sh و.bash")
+        return
+    if document.file_size and document.file_size > MAX_SOURCE_BYTES:
+        await message.reply_text("حجم السكربت أكبر من 32KB.")
+        return
+    now = time.monotonic()
+    if now - _LAST_RUN.get(user.id, 0) < _USER_COOLDOWN_SECONDS:
+        await message.reply_text("⏳ استنى 10 ثواني بين كل عملية تشغيل.")
+        return
+    try:
+        _LAST_RUN[user.id] = now
+        status_message = await message.reply_text("🧪 بفحص ملف السكربت وببعته لمشغل التنفيذ المعزول...")
+        telegram_file = await context.bot.get_file(document.file_id)
+        raw = bytes(await telegram_file.download_as_bytearray())
+        if len(raw) > MAX_SOURCE_BYTES:
+            raise RunnerError("حجم السكربت أكبر من 32KB.")
+        try:
+            source = raw.decode("utf-8-sig")
+        except UnicodeDecodeError as exc:
+            raise RunnerError("الملف لازم يكون نص UTF-8.") from exc
+        result = await execute_code(language, source)
+        output = result["stdout"] or "(لا يوجد stdout)"
+        error = result["compile_stderr"] or result["stderr"]
+        report = [
+            "🧪 CODE RUNNER — تشغيل ملف فعلي",
+            f"File: {document.file_name or 'script'}",
+            f"Runtime: {language} {result['version']}",
+            f"Exit code: {result['code']}",
+            f"Status: {result['status'] or 'completed'}",
+            "",
+            "STDOUT:",
+            output,
+        ]
+        if error:
+            report.extend(["", "STDERR:", error])
+        await status_message.edit_text("\\n".join(report)[:3900])
+    except RunnerError as exc:
+        await message.reply_text("⚠️ " + str(exc)[:1500])
+    except (httpx.TimeoutException, httpx.RequestError):
+        await message.reply_text("❌ مشغل الأكواد لم يستجب في الوقت المحدد.")
+    except Exception:
+        await message.reply_text("❌ فشل تشغيل الملف. راجع سجلات خدمة مشغل الأكواد.")
+
+
 async def runtimes_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     message = update.effective_message
     if not message:
@@ -196,3 +257,5 @@ async def runtimes_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 def register_code_runner(application: Application):
     application.add_handler(CommandHandler("run", run_command))
     application.add_handler(CommandHandler("runtimes", runtimes_command))
+    from telegram.ext import MessageHandler, filters
+    application.add_handler(MessageHandler(filters.Document.ALL & filters.CaptionRegex(r"^/runfile(?:@\\w+)?(?:\\s|$)"), run_file_command))
