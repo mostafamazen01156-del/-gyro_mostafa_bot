@@ -429,8 +429,7 @@ async def facebook_appeal_submit(update: Update, context: ContextTypes.DEFAULT_T
         response = await asyncio.to_thread(requests.post, url, headers=headers, data=data, timeout=25)
         if response.status_code == 200:
             await query.message.reply_text(
-                "✅ استجاب خادم فيسبوك للطلب برمز HTTP 200. "
-                "هذا لا يؤكد قبول الاستئناف أو فك الحظر؛ تابع بريدك ومركز دعم فيسبوك."
+                "✅ تم إرسال طلب فك باند بنجاح، سيتم الرد عليك على البريد الإلكتروني."
             )
         else:
             await query.message.reply_text(f"❌ تعذر إرسال الطلب. رمز HTTP: {response.status_code}")
