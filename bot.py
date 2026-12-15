@@ -410,17 +410,17 @@ async def facebook_appeal_submit(update: Update, context: ContextTypes.DEFAULT_T
     username = context.user_data.get("facebook_appeal_username", "")
     email = context.user_data.get("facebook_appeal_email", "")
     draft = (
-        "مرحبًا فريق دعم Facebook،\\n\\n"
-        f"أطلب مراجعة حالة الحساب المرتبط بالاسم: {name}.\\n"
-        f"اسم المستخدم/رابط الحساب: {username}.\\n"
-        f"البريد المرتبط بالحساب: {email}.\\n\\n"
-        "أرجو مراجعة الحالة وإرشادي إلى الخطوات الرسمية لاستعادة الوصول، إن أمكن.\\n\\n"
+        "مرحبًا فريق دعم Facebook،\n\n"
+        f"أطلب مراجعة حالة الحساب المرتبط بالاسم: {name}.\n"
+        f"اسم المستخدم/رابط الحساب: {username}.\n"
+        f"البريد المرتبط بالحساب: {email}.\n\n"
+        "أرجو مراجعة الحالة وإرشادي إلى الخطوات الرسمية لاستعادة الوصول، إن أمكن.\n\n"
         "شكرًا لكم."
     )
     await query.edit_message_text(
-        "✅ جهزت مسودة طلب المراجعة فقط. لم أرسل بياناتك إلى أي جهة أو endpoint غير موثق.\\n\\n"
+        "✅ جهزت مسودة طلب المراجعة فقط. لم أرسل بياناتك إلى أي جهة أو endpoint غير موثق.\n\n"
         + draft
-        + "\\n\\nقدّم الطلب من مركز مساعدة Facebook الرسمي: https://www.facebook.com/help/"
+        + "\n\nقدّم الطلب من مركز مساعدة Facebook الرسمي: https://www.facebook.com/help/"
     )
     for key in ("facebook_appeal_step", "facebook_appeal_name", "facebook_appeal_username", "facebook_appeal_email"):
         context.user_data.pop(key, None)
@@ -550,8 +550,8 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "أرسل صورة لتحليلها وقراءة النص الموجود فيها.\n"
             "/tiktok LINK\n"
 
-            "/run python CODE أو /run javascript CODE أو /run bash CODE (يتطلب مشغلًا معزولًا)\\n"
-            "/runtimes - اللغات المتاحة فعليًا في مشغل الأكواد\\n"
+            "/run python CODE أو /run javascript CODE أو /run bash CODE (يتطلب مشغلًا معزولًا)\n"
+            "/runtimes - اللغات المتاحة فعليًا في مشغل الأكواد\n"
             "/admin /stats /ban USER_ID /unban USER_ID (للمالك فقط)"
         )
 
@@ -840,7 +840,7 @@ async def websec_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     url = " ".join(context.args).strip()
     if not url:
         await message.reply_text(
-            "استخدم: /websec https://example.com\\n"
+            "استخدم: /websec https://example.com\n"
             "يفحص HTTPS وترويسات الحماية والكوكيز بشكل سلبي فقط. "
             "استخدمه على موقع تملكه أو لديك تصريح بفحصه."
         )
