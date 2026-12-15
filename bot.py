@@ -51,6 +51,7 @@ from dev_lab import inspect_python_source
 from monitor_tools import health_snapshot
 from task_orchestrator import detect_task
 from smm_views import register as register_smm_views
+from instagram_public import register_instagram_public
 from code_runner import register_code_runner
 
 from admin import (
@@ -186,6 +187,7 @@ def main_menu_keyboard():
         [InlineKeyboardButton("🧩 Altify Tools", callback_data="menu:altify")],
         [InlineKeyboardButton("🔐 CHECKER VIP", callback_data="menu:vip")],
         [InlineKeyboardButton("📸 Instagram Support", callback_data="ig:start")],
+        [InlineKeyboardButton("🔎 Public Instagram Info", callback_data="menu:iginfo")],
         [InlineKeyboardButton("🔓 Facebook Account Appeal", callback_data="fb:start")],
         [InlineKeyboardButton("📚 Commands", callback_data="menu:commands"),
          InlineKeyboardButton("⚙️ Settings", callback_data="menu:settings")],
@@ -225,7 +227,13 @@ MENU_PANELS = {
         "/start — البداية\n/help — المساعدة\n/menu — القائمة\n"
         "/code — كتابة كود\n/debug — تصحيح خطأ\n/explain — شرح\n"
         "/optimize — تحسين\n/review — مراجعة\n/build — تخطيط وبناء\n"
-        "/status — حالة البوت\n/health — فحص موارد التشغيل\n/search — بحث ويب بالمصادر\n/pycheck — فحص تركيب Python\n/reset — مسح ذاكرتك\n/tiktok — تحميل فيديو تيك توك\n/instagram — تجهيز طلب استئناف إنستجرام\n/trig — حاسبة المثلثات\n/ytmoney — حاسبة أرباح يوتيوب"
+        "/status — حالة البوت\n/health — فحص موارد التشغيل\n/search — بحث ويب بالمصادر\n/pycheck — فحص تركيب Python\n/reset — مسح ذاكرتك\n/tiktok — تحميل فيديو تيك توك\n/instagram — تجهيز طلب استئناف إنستجرام\\n/iginfo username — معلومات الحساب العامة\n/trig — حاسبة المثلثات\n/ytmoney — حاسبة أرباح يوتيوب"
+    ),
+    "iginfo": (
+        "🔎 PUBLIC INSTAGRAM INFO\\n\\n"
+        "استخدم /iginfo username لعرض المعلومات العامة لحساب واحد تختاره.\\n"
+        "يعرض الاسم والمتابعين والمنشورات والتوثيق وحالة الخصوصية إذا أتاح Instagram البيانات.\\n"
+        "لا يفحص توفر Gmail أو يستدعي استرداد الحسابات أو يجمع حسابات عشوائية."
     ),
     "vip": (
         "🔐 CHECKER VIP — دليل الأداة\n\n"
@@ -1389,6 +1397,7 @@ def main():
         .build()
     )
     register_smm_views(app)
+    register_instagram_public(app)
     register_code_runner(app)
 
     app.add_handler(MessageHandler(filters.ALL, user_guard), group=-1)
