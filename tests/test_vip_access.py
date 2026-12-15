@@ -1,6 +1,11 @@
+import os
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
+
+# Provide non-secret placeholders for config imports in isolated CI tests.
+os.environ.setdefault("BOT_TOKEN", "test-token")
+os.environ.setdefault("OPENROUTER_API_KEY", "test-key")
 
 from vip_access import vip_cancel_command
 
