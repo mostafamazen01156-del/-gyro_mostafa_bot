@@ -183,6 +183,7 @@ def main_menu_keyboard():
         [InlineKeyboardButton("🧰 Developer Tools", callback_data="menu:tools"),
          InlineKeyboardButton("🛡 Security Center", callback_data="menu:security")],
         [InlineKeyboardButton("🧩 Altify Tools", callback_data="menu:altify")],
+        [InlineKeyboardButton("🔐 CHECKER VIP", callback_data="menu:vip")],
         [InlineKeyboardButton("📸 Instagram Support", callback_data="ig:start")],
         [InlineKeyboardButton("🔓 Facebook Account Appeal", callback_data="fb:start")],
         [InlineKeyboardButton("📚 Commands", callback_data="menu:commands"),
@@ -224,6 +225,13 @@ MENU_PANELS = {
         "/code — كتابة كود\n/debug — تصحيح خطأ\n/explain — شرح\n"
         "/optimize — تحسين\n/review — مراجعة\n/build — تخطيط وبناء\n"
         "/status — حالة البوت\n/health — فحص موارد التشغيل\n/search — بحث ويب بالمصادر\n/pycheck — فحص تركيب Python\n/reset — مسح ذاكرتك\n/tiktok — تحميل فيديو تيك توك\n/instagram — تجهيز طلب استئناف إنستجرام\n/trig — حاسبة المثلثات\n/ytmoney — حاسبة أرباح يوتيوب"
+    ),
+    "vip": (
+        "🔐 CHECKER VIP\\n\\n"
+        "تفعيل اشتراكك أو فتح خدمة CHECKER VIP.\\n"
+        "استخدم /vip لربط كود التفعيل بحساب تيليجرام.\\n"
+        "استخدم /vipstatus لمراجعة حالة الاشتراك.\\n"
+        "لو واجهت مشكلة في الاتصال بسيرفر التفعيل، جرّب لاحقًا."
     ),
     "settings": (
         "⚙️ SETTINGS\n\n"
