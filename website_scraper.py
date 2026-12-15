@@ -86,3 +86,25 @@ def extract_and_download(html, base_url):
         except Exception as exc:
             errors.append(str(exc)[:100])
     return len(candidates), results, errors
+
+
+def extract_page_text(url, max_chars=12000):
+    """Fetch readable text from a public HTML page without executing page scripts."""
+    import re
+    _, data, content_type = _download(url)
+    media_type = (content_type or "").split(";", 1)[0].strip().lower()
+    if media_type and media_type not in {"text/html", "application/xhtml+xml"}:
+        raise ValueError("الرابط لا يشير إلى صفحة HTML قابلة للقراءة.")
+    encoding = "utf-8"
+    charset_match = re.search(r"charset=([\\w-]+)", content_type or "", re.I)
+    if charset_match:
+        encoding = charset_match.group(1)
+    html = data.decode(encoding, errors="replace")
+    soup = BeautifulSoup(html, "html.parser")
+    title = soup.title.get_text(" ", strip=True) if soup.title else ""
+    for element in soup(["script", "style", "noscript", "svg", "template"]):
+        element.decompose()
+    text = " ".join(soup.get_text(" ", strip=True).split())
+    if not text:
+        raise ValueError("الصفحة مفتوحة لكن لم أجد نصًا قابلًا للاستخراج.")
+    return {"title": title[:300], "text": text[:max_chars], "url": url}
