@@ -1242,7 +1242,7 @@ async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 context.user_data["media_pending"] = {
                     "url": page_url, "title": media.get("title", "Video"),
                     "heights": media.get("heights", []), "subtitles": media.get("subtitles", []),
-                    "kind": "video",
+                    "filesize": media.get("filesize"), "kind": "video",
                 }
                 duration = media.get("duration")
                 duration_text = f"{int(duration)//60}:{int(duration)%60:02d}" if duration else "غير معروف"
@@ -1463,11 +1463,26 @@ async def media_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     status = await query.message.reply_text("⬇️ بدأ التحميل. هبلغك عند اكتماله...")
-    media_root = os.getenv("MEDIA_DOWNLOAD_DIR")
-    if media_root:
-        os.makedirs(media_root, exist_ok=True)
-    temp_dir = tempfile.mkdtemp(prefix="mostafa_media_", dir=media_root or None)
+    temp_dir = None
     try:
+        media_root = os.getenv("MEDIA_DOWNLOAD_DIR")
+        if media_root:
+            os.makedirs(media_root, exist_ok=True)
+        storage_path = media_root or tempfile.gettempdir()
+        free_bytes = shutil.disk_usage(storage_path).free
+        reserve_gb = max(0.25, float(os.getenv("MEDIA_MIN_FREE_DISK_GB", "1")))
+        reserve_bytes = int(reserve_gb * (1024 ** 3))
+        expected_bytes = int(pending.get("filesize") or 0)
+        if expected_bytes and free_bytes < expected_bytes * 1.15 + reserve_bytes:
+            raise RuntimeError(
+                "مساحة السيرفر الحالية لا تكفي لتنزيل الملف بأمان. "
+                "لم يبدأ التنزيل حتى لا يتأثر البوت."
+            )
+        if not expected_bytes and free_bytes < reserve_bytes:
+            raise RuntimeError(
+                "مساحة السيرفر المتاحة منخفضة. أوقفت التنزيل قبل البدء لحماية البوت."
+            )
+        temp_dir = tempfile.mkdtemp(prefix="mostafa_media_", dir=media_root or None)
         if action == "subtitle":
             subtitle_paths = await asyncio.to_thread(
                 download_subtitle, pending["url"], temp_dir, kwargs["language"]
@@ -1536,7 +1551,8 @@ async def media_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             error = "تعذر تجهيز الملف بالحجم المطلوب. لم يتم ضغطه أو تقليل جودته."
         await status.edit_text("❌ " + error[:900])
     finally:
-        shutil.rmtree(temp_dir, ignore_errors=True)
+        if temp_dir:
+            shutil.rmtree(temp_dir, ignore_errors=True)
 
 
 async def media_history_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
