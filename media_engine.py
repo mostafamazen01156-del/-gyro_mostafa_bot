@@ -7,15 +7,113 @@ merging and audio conversion.
 import os
 import re
 import sqlite3
+import ipaddress
+import socket
+import uuid
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urljoin
 
+import requests
+from bs4 import BeautifulSoup
 import yt_dlp
 
 from config import DATABASE_PATH
 
 MAX_TELEGRAM_UPLOAD_BYTES = 49 * 1024 * 1024
 MAX_PLAYLIST_ITEMS = 10
+
+def _assert_public_http_url(url):
+    parsed = urlparse(_validate_url(url))
+    try:
+        addresses = {item[4][0] for item in socket.getaddrinfo(parsed.hostname, None)}
+    except socket.gaierror as exc:
+        raise ValueError("تعذر الوصول إلى نطاق الرابط.") from exc
+    for address in addresses:
+        if not ipaddress.ip_address(address).is_global:
+            raise ValueError("الرابط يشير إلى عنوان شبكة داخلي غير مسموح.")
+    return url
+
+
+def extract_embedded_media_url(page_url):
+    """Find a public direct video URL in common HTML video/embed tags."""
+    _assert_public_http_url(page_url)
+    response = requests.get(
+        page_url, timeout=(8, 15), allow_redirects=True, stream=True,
+        headers={"User-Agent": "Mozilla/5.0 MOSTAFA-AI media-inspector"},
+    )
+    try:
+        _assert_public_http_url(response.url)
+        chunks, total = [], 0
+        for chunk in response.iter_content(65536):
+            if not chunk:
+                continue
+            total += len(chunk)
+            if total > 2 * 1024 * 1024:
+                break
+            chunks.append(chunk)
+        html = b"".join(chunks).decode(response.encoding or "utf-8", errors="replace")
+        final_url = response.url
+    finally:
+        response.close()
+    soup = BeautifulSoup(html, "html.parser")
+    candidates = []
+    for tag in soup.find_all(["video", "source"]):
+        if tag.get("src"):
+            candidates.append(urljoin(final_url, tag["src"]))
+    for key in ("og:video", "og:video:url", "twitter:player:stream"):
+        node = soup.find("meta", attrs={"property": key}) or soup.find("meta", attrs={"name": key})
+        if node and node.get("content"):
+            candidates.append(urljoin(final_url, node["content"]))
+    for candidate in candidates:
+        try:
+            _assert_public_http_url(candidate)
+        except (ValueError, requests.RequestException):
+            continue
+        if urlparse(candidate).path.lower().endswith((".mp4", ".webm", ".mov", ".m4v", ".m3u8", ".mpd")):
+            return candidate
+    return None
+
+
+def upload_media_to_storage(file_path, user_id, title, expires_seconds=None):
+    """Upload large media to S3-compatible object storage and return a temporary URL."""
+    try:
+        import boto3
+        from boto3.s3.transfer import TransferConfig
+    except ImportError as exc:
+        raise RuntimeError("مكتبة التخزين غير مثبتة على السيرفر.") from exc
+    required = ("MEDIA_STORAGE_BUCKET", "MEDIA_STORAGE_ACCESS_KEY", "MEDIA_STORAGE_SECRET_KEY")
+    missing = [name for name in required if not os.getenv(name)]
+    if missing:
+        raise RuntimeError(
+            "الملف أكبر من حد تيليجرام. لازم إعداد تخزين سحابي S3 أولاً؛ المتغيرات الناقصة: "
+            + ", ".join(missing)
+        )
+    bucket = os.environ["MEDIA_STORAGE_BUCKET"]
+    client = boto3.client(
+        "s3", endpoint_url=os.getenv("MEDIA_STORAGE_ENDPOINT") or None,
+        region_name=os.getenv("MEDIA_STORAGE_REGION", "auto"),
+        aws_access_key_id=os.environ["MEDIA_STORAGE_ACCESS_KEY"],
+        aws_secret_access_key=os.environ["MEDIA_STORAGE_SECRET_KEY"],
+    )
+    ttl = int(expires_seconds or os.getenv("MEDIA_STORAGE_URL_TTL_SECONDS", "86400"))
+    ttl = max(300, min(ttl, 604800))
+    suffix = Path(file_path).suffix[:12] or ".bin"
+    object_key = f"mostafa-media/{int(user_id)}/{uuid.uuid4().hex}{suffix}"
+    transfer = TransferConfig(
+        multipart_threshold=8 * 1024 * 1024, multipart_chunksize=16 * 1024 * 1024,
+        max_concurrency=3, use_threads=True,
+    )
+    client.upload_file(
+        str(file_path), bucket, object_key,
+        ExtraArgs={"ContentType": "video/mp4" if suffix.lower() == ".mp4" else "application/octet-stream"},
+        Config=transfer,
+    )
+    link = client.generate_presigned_url(
+        "get_object",
+        Params={"Bucket": bucket, "Key": object_key, "ResponseContentDisposition": "attachment"},
+        ExpiresIn=ttl,
+    )
+    return link, os.path.getsize(file_path), ttl
 
 
 def _validate_url(url):
@@ -47,8 +145,15 @@ def _ydl_options(output_dir=None, extra=None):
 def inspect_media_url(url):
     """Return sanitized metadata and available video/audio/subtitle choices."""
     url = _validate_url(url)
-    with yt_dlp.YoutubeDL(_ydl_options(extra={"skip_download": True, "extract_flat": False})) as ydl:
-        info = ydl.extract_info(url, download=False)
+    try:
+        with yt_dlp.YoutubeDL(_ydl_options(extra={"skip_download": True, "extract_flat": False})) as ydl:
+            info = ydl.extract_info(url, download=False)
+    except Exception as original_error:
+        direct_url = extract_embedded_media_url(url)
+        if not direct_url:
+            raise original_error
+        with yt_dlp.YoutubeDL(_ydl_options(extra={"skip_download": True, "noplaylist": True})) as ydl:
+            info = ydl.extract_info(direct_url, download=False)
     if not info:
         raise RuntimeError("الموقع لم يرجع معلومات قابلة للقراءة.")
     entries = info.get("entries")
@@ -126,8 +231,8 @@ def download_media(url, output_dir, height=None, audio_only=False, playlist_item
     else:
         selector = "bv*+ba/b"
         postprocessors = [{"key": "FFmpegMerger"}]
-    extra = {"format": selector, "merge_output_format": "mp4",
-             "max_filesize": MAX_TELEGRAM_UPLOAD_BYTES}
+    # Large files are stored externally and shared with expiring download links.
+    extra = {"format": selector, "merge_output_format": "mp4"}
     if audio_only:
         extra["postprocessors"] = postprocessors
     if playlist_item is not None:
@@ -146,8 +251,6 @@ def download_media(url, output_dir, height=None, audio_only=False, playlist_item
             if not candidates:
                 raise RuntimeError("لم يتم إنشاء ملف بعد التحميل.")
             path = max(candidates, key=lambda p: p.stat().st_mtime)
-        if path.stat().st_size > MAX_TELEGRAM_UPLOAD_BYTES:
-            raise RuntimeError("الملف أكبر من حد الإرسال الحالي عبر Telegram Bot API.")
         if path.stat().st_size <= 0:
             raise RuntimeError("الملف الناتج فارغ.")
         return str(path), info
