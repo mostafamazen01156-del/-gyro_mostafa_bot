@@ -37,10 +37,23 @@ def _assert_public_http_url(url):
 def extract_embedded_media_url(page_url):
     """Find a public direct video URL in common HTML video/embed tags."""
     _assert_public_http_url(page_url)
-    response = requests.get(
-        page_url, timeout=(8, 15), allow_redirects=True, stream=True,
-        headers={"User-Agent": "Mozilla/5.0 MOSTAFA-AI media-inspector"},
-    )
+    current_url = page_url
+    response = None
+    for _ in range(4):
+        _assert_public_http_url(current_url)
+        response = requests.get(
+            current_url, timeout=(8, 15), allow_redirects=False, stream=True,
+            headers={"User-Agent": "Mozilla/5.0 MOSTAFA-AI media-inspector"},
+        )
+        if response.is_redirect:
+            next_url = urljoin(current_url, response.headers.get("Location", ""))
+            response.close()
+            current_url = next_url
+            continue
+        response.raise_for_status()
+        break
+    else:
+        raise RuntimeError("الرابط يحتوي على تحويلات كثيرة.")
     try:
         _assert_public_http_url(response.url)
         chunks, total = [], 0
