@@ -26,6 +26,10 @@ from ai_engine import ask_ai
 from website_agent import website_agent
 from image_tools import analyze_image_async, edit_image_local_async, is_image_edit_request
 from tiktok_downloader import download_tiktok_video
+from media_engine import (
+    inspect_media_url, format_label, download_media,
+    save_media_history, get_media_history, get_media_stats,
+)
 from altify_tools import triangle_results, youtube_estimate
 from database import (
     clear_history,
@@ -596,7 +600,7 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "/translate LANG TEXT /security PYTHON_CODE /db /analyze URL\n"
             "أرسل رسالة صوتية لتفريغها إلى نص (يتطلب OPENAI_API_KEY).\n"
             "أرسل صورة لتحليلها وقراءة النص الموجود فيها.\n"
-            "/tiktok LINK\n"
+            "/tiktok LINK\n/mediahistory — سجل التحميلات\n/mediaadmin — إحصائيات الإدارة\n"
 
             "/run python CODE أو /run javascript CODE أو /run bash CODE (يتطلب مشغلًا معزولًا)\n"
             "/runtimes - اللغات المتاحة فعليًا في مشغل الأكواد\n"
@@ -645,6 +649,7 @@ async def process_ai_message(
     task_type: str | None = None,
     image_context: str | None = None,
     web_context: str | None = None,
+    reply_markup=None,
 ):
     user = update.effective_user
     message = update.effective_message
@@ -699,12 +704,15 @@ async def process_ai_message(
             )
             if not answer:
                 answer = "لم أتمكن من إنشاء رد. حاول مرة أخرى."
-            save_message(user.id, "user", question)
+            saved_question = question
+            if web_context:
+                saved_question += "\n\n[سياق الرابط الذي فُحص]\n" + web_context[:7000]
+            save_message(user.id, "user", saved_question)
             save_message(user.id, "assistant", answer)
             if len(answer) <= 3900:
-                await draft.edit_text(answer)
+                await draft.edit_text(answer, reply_markup=reply_markup)
             else:
-                await draft.edit_text(answer[:3900])
+                await draft.edit_text(answer[:3900], reply_markup=reply_markup)
                 for start_index in range(3900, len(answer), 3900):
                     await message.reply_text(answer[start_index:start_index + 3900])
         except Exception:
@@ -1206,9 +1214,6 @@ async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await handle_github_repository_request(message, user.id, text)
         return
 
-    if text.startswith(("http://", "https://")) and is_tiktok_url(text.split()[0]):
-        return
-
     # A saved browser session is context only, never a reason to hijack normal chat.
     if should_open_browser(text, has_session=website_agent.has_session(user.id)):
         status = await message.reply_text("🌐 بفتح الموقع وبنفّذ طلبك...")
@@ -1221,29 +1226,76 @@ async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await message.reply_text(result[:3900])
         return
 
-    # Automatically read a public webpage linked in an ordinary AI chat message.
+    # Unified link understanding: inspect media first, otherwise read the public page.
     page_url = extract_url(text)
     if page_url:
-        status = await message.reply_text("🌐 بقرأ محتوى الرابط عشان أجاوبك عليه...")
+        status = await message.reply_text("🔎 بفحص الرابط وبجهّز سياقه للمحادثة...")
         web_context = ""
+        reply_markup = None
         try:
-            page = await asyncio.to_thread(extract_page_text, page_url)
-            web_context = (
-                f"عنوان الصفحة: {page['title']}\n"
-                f"الرابط: {page['url']}\n"
-                f"النص المستخرج: {page['text']}"
-            )
-        except Exception as exc:
-            logger.info("Automatic webpage extraction skipped: %s", str(exc)[:250])
-            web_context = (
-                f"تعذر استخراج محتوى الرابط {page_url}: {str(exc)[:250]}. "
-                "لا تدّعِ أنك قرأت الصفحة؛ اطلب من المستخدم لصق المحتوى إذا لزم."
-            )
+            media = await asyncio.to_thread(inspect_media_url, page_url)
+            if media.get("kind") == "video":
+                context.user_data["media_pending"] = {
+                    "url": page_url, "title": media.get("title", "Video"),
+                    "heights": media.get("heights", []), "subtitles": media.get("subtitles", []),
+                    "kind": "video",
+                }
+                duration = media.get("duration")
+                duration_text = f"{int(duration)//60}:{int(duration)%60:02d}" if duration else "غير معروف"
+                web_context = (
+                    f"نوع الرابط: فيديو عبر {media.get('extractor')}\nالعنوان: {media.get('title')}\n"
+                    f"الرابط: {media.get('webpage_url')}\nالمدة: {duration_text}\n"
+                    f"الدقة المعروضة: {media.get('width')}x{media.get('height')}\n"
+                    f"FPS: {media.get('fps')}\nالجودات: {', '.join(map(str, media.get('heights', [])))}\n"
+                    f"الترجمات: {', '.join(media.get('subtitles', [])) or 'غير ظاهرة'}\n"
+                    f"الوصف: {media.get('description', '')[:900]}"
+                )
+                heights = media.get("heights", [])[:8]
+                rows = []
+                for start in range(0, len(heights), 2):
+                    rows.append([
+                        InlineKeyboardButton(format_label(h, media)[:60], callback_data=f"media:dl:{h}")
+                        for h in heights[start:start + 2]
+                    ])
+                rows.append([InlineKeyboardButton("🎵 استخراج الصوت MP3", callback_data="media:audio")])
+                reply_markup = InlineKeyboardMarkup(rows)
+            elif media.get("kind") == "playlist":
+                context.user_data["media_pending"] = {
+                    "url": page_url, "title": media.get("title", "Playlist"),
+                    "kind": "playlist", "entries": media.get("entries", []),
+                }
+                web_context = (
+                    f"نوع الرابط: قائمة تشغيل\nالعنوان: {media.get('title')}\n"
+                    f"عدد العناصر: {media.get('count')}\nالعناصر المفحوصة: " +
+                    "؛ ".join(f"{i+1}. {e.get('title')}" for i, e in enumerate(media.get("entries", [])))
+                )
+                rows = [[InlineKeyboardButton(
+                    f"⬇️ {i+1}. {entry.get('title','فيديو')[:35]}",
+                    callback_data=f"media:pl:{i+1}"
+                )] for i, entry in enumerate(media.get("entries", []))]
+                reply_markup = InlineKeyboardMarkup(rows) if rows else None
+            else:
+                raise RuntimeError("الرابط ليس وسيط فيديو أو قائمة تشغيل مدعومة.")
+        except Exception as media_exc:
+            logger.info("Media inspection unavailable; trying webpage extraction: %s", str(media_exc)[:250])
+            try:
+                page = await asyncio.to_thread(extract_page_text, page_url)
+                web_context = (
+                    f"عنوان الصفحة: {page['title']}\nالرابط: {page['url']}\n"
+                    f"النص المستخرج: {page['text']}"
+                )
+            except Exception as exc:
+                web_context = (
+                    f"تعذر استخراج محتوى الرابط {page_url}: {str(exc)[:250]}. "
+                    "لا تدّعِ أنك قرأت الصفحة؛ وضح للمستخدم حدود الوصول."
+                )
         try:
             await status.delete()
         except Exception:
             pass
-        await process_ai_message(update, context, text, web_context=web_context)
+        await process_ai_message(
+            update, context, text, web_context=web_context, reply_markup=reply_markup
+        )
         return
 
     # Only attach the previous image when the new message clearly refers to it.
@@ -1365,6 +1417,109 @@ async def tiktok_link_message(update: Update, context: ContextTypes.DEFAULT_TYPE
         await send_tiktok_video(message, message.text.strip().split()[0])
 
 
+async def media_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    user = update.effective_user
+    if not query or not user:
+        return
+    await query.answer()
+    pending = context.user_data.get("media_pending")
+    if not pending:
+        await query.message.reply_text("انتهت جلسة الرابط. ابعت الرابط مرة تانية.")
+        return
+    data = query.data or ""
+    if data.startswith("media:dl:"):
+        try:
+            kwargs = {"height": int(data.rsplit(":", 1)[1])}
+        except ValueError:
+            await query.message.reply_text("اختيار الجودة غير صالح.")
+            return
+        action = "video"
+    elif data == "media:audio":
+        kwargs = {"audio_only": True}
+        action = "audio"
+    elif data.startswith("media:pl:"):
+        try:
+            kwargs = {"playlist_item": int(data.rsplit(":", 1)[1])}
+        except ValueError:
+            await query.message.reply_text("اختيار عنصر القائمة غير صالح.")
+            return
+        action = "playlist"
+    else:
+        return
+
+    status = await query.message.reply_text("⬇️ بدأ التحميل. هبلغك عند اكتماله...")
+    temp_dir = tempfile.mkdtemp(prefix="mostafa_media_")
+    try:
+        path, info = await asyncio.to_thread(download_media, pending["url"], temp_dir, **kwargs)
+        size = os.path.getsize(path)
+        if size > 49 * 1024 * 1024:
+            raise RuntimeError("الملف أكبر من حد الرفع الحالي (49 MB). لم يتم ضغطه لتجنب خفض الجودة.")
+        title = str(info.get("title") or pending.get("title") or "Media")
+        save_media_history(user.id, pending["url"], title, action, size)
+        await status.edit_text("✅ التحميل اكتمل. جاري الإرسال دون إعادة ضغط...")
+        with open(path, "rb") as media_file:
+            if action == "audio":
+                await query.message.reply_audio(
+                    audio=media_file, title=title[:64],
+                    read_timeout=180, write_timeout=180, connect_timeout=30,
+                )
+            elif path.lower().endswith(".mp4"):
+                await query.message.reply_video(
+                    video=media_file, supports_streaming=True, caption=f"🎬 {title[:700]}",
+                    read_timeout=180, write_timeout=180, connect_timeout=30,
+                )
+            else:
+                await query.message.reply_document(
+                    document=media_file, filename=os.path.basename(path), caption=f"🎬 {title[:700]}",
+                    read_timeout=180, write_timeout=180, connect_timeout=30,
+                )
+        await status.edit_text("✅ تم إرسال الملف يا boss man.")
+    except Exception as exc:
+        logger.exception("Unified media download failed")
+        error = str(exc)
+        if "ffmpeg" in error.lower():
+            error = "الموقع فصل الفيديو والصوت، ودمجه يحتاج FFmpeg على الاستضافة. لم يتم خفض الجودة."
+        elif "too large" in error.lower() or "أكبر من حد" in error:
+            error = "حجم الملف يتجاوز حد Telegram Bot API الحالي. لم يتم ضغطه أو تقليل جودته."
+        await status.edit_text("❌ " + error[:900])
+    finally:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+
+
+async def media_history_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    message = update.effective_message
+    if not user or not message:
+        return
+    rows = get_media_history(user.id, 10)
+    if not rows:
+        await message.reply_text("📂 سجل التحميلات فاضي لحد دلوقتي.")
+        return
+    lines = ["📂 آخر التحميلات:"]
+    for row in rows:
+        mb = row["file_size"] / 1048576
+        lines.append(f"• {row['title'][:90]} — {row['action']} — {mb:.1f} MB")
+    await message.reply_text("\n".join(lines))
+
+
+async def media_admin_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    message = update.effective_message
+    user = update.effective_user
+    if not message or not user:
+        return
+    if not is_admin(user.id):
+        await message.reply_text("الأمر ده متاح للإدارة فقط.")
+        return
+    count, total_bytes = get_media_stats()
+    await message.reply_text(
+        "🛠 MEDIA ENGINE ADMIN\n"
+        f"إجمالي عمليات التحميل المسجلة: {count}\n"
+        f"إجمالي أحجام الملفات المرسلة: {total_bytes / 1048576:.1f} MB\n"
+        "حد الرفع الحالي عبر Telegram Bot API: 49 MB للملف."
+    )
+
+
 async def reset(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     message = update.effective_message
@@ -1423,6 +1578,9 @@ def main():
     app.add_handler(CommandHandler("analyze", analyze_website_command))
     app.add_handler(CommandHandler("reset", reset))
     app.add_handler(CommandHandler("tiktok", tiktok_command))
+    app.add_handler(CommandHandler("mediahistory", media_history_command))
+    app.add_handler(CommandHandler("mediaadmin", media_admin_command))
+    app.add_handler(CallbackQueryHandler(media_callback, pattern=r"^media:"))
     app.add_handler(CommandHandler("trig", trig_command))
     app.add_handler(CommandHandler("ytmoney", ytmoney_command))
     app.add_handler(MessageHandler(filters.VOICE, voice_message))
