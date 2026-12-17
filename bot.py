@@ -76,6 +76,7 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 logger = logging.getLogger("MOSTAFA_AI")
 
 _user_locks = {}
+_MEDIA_DOWNLOAD_SEMAPHORE = asyncio.Semaphore(2)
 
 # Short-lived image context: kept in memory for 15 minutes, never persisted to disk.
 _IMAGE_CONTEXT = {}
@@ -1409,17 +1410,10 @@ async def tiktok_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not message:
         return
     if not context.args:
-        await message.reply_text(
-            "🎬 ابعت رابط الفيديو بالشكل ده:\n"
-            "/tiktok https://www.tiktok.com/@username/video/1234567890"
-        )
+        await message.reply_text("ابعت رابط الفيديو بعد الأمر /tiktok.")
         return
-    await send_tiktok_video(message, context.args[0].strip())
-
-
-    message = update.effective_message
-    if message and message.text:
-        await send_tiktok_video(message, message.text.strip().split()[0])
+    # Keep the legacy command, but route it through the unified conversation flow.
+    await chat(update, context)
 
 
 async def media_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -1482,7 +1476,8 @@ async def media_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 raise RuntimeError("عنصر قائمة التشغيل غير موجود.")
             download_url = entries[selected_index].get("url") or download_url
             kwargs = {}
-        path, info = await asyncio.to_thread(download_media, download_url, temp_dir, **kwargs)
+        async with _MEDIA_DOWNLOAD_SEMAPHORE:
+            path, info = await asyncio.to_thread(download_media, download_url, temp_dir, **kwargs)
         size = os.path.getsize(path)
         if size > 49 * 1024 * 1024:
             raise RuntimeError("الملف أكبر من حد الرفع الحالي (49 MB). لم يتم ضغطه لتجنب خفض الجودة.")
