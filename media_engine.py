@@ -208,3 +208,25 @@ def get_media_stats():
         return conn.execute(
             "SELECT COUNT(*), COALESCE(SUM(file_size),0) FROM media_history"
         ).fetchone()
+
+
+def download_subtitle(url, output_dir, language):
+    """Download one available subtitle track without downloading or changing the video."""
+    url = _validate_url(url)
+    language = str(language or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9._-]{1,24}", language):
+        raise ValueError("رمز لغة الترجمة غير صالح.")
+    options = _ydl_options(output_dir, {
+        "skip_download": True,
+        "writesubtitles": True,
+        "writeautomaticsub": True,
+        "subtitleslangs": [language],
+        "subtitlesformat": "best",
+    })
+    with yt_dlp.YoutubeDL(options) as ydl:
+        ydl.download([url])
+    files = [p for p in Path(output_dir).iterdir() if p.is_file()
+             and p.suffix.lower() in {".vtt", ".srt", ".ass", ".lrc"}]
+    if not files:
+        raise RuntimeError("لم أجد ملف ترجمة متاحًا باللغة المختارة.")
+    return [str(p) for p in sorted(files, key=lambda p: p.stat().st_mtime, reverse=True)[:3]]
