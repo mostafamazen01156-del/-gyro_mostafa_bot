@@ -28,7 +28,7 @@ from image_tools import analyze_image_async, edit_image_local_async, is_image_ed
 from tiktok_downloader import download_tiktok_video
 from media_engine import (
     inspect_media_url, format_label, download_media,
-    save_media_history, get_media_history, get_media_stats,
+    save_media_history, get_media_history, get_media_stats, download_subtitle,
 )
 from altify_tools import triangle_results, youtube_estimate
 from database import (
@@ -1258,6 +1258,12 @@ async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         for h in heights[start:start + 2]
                     ])
                 rows.append([InlineKeyboardButton("🎵 استخراج الصوت MP3", callback_data="media:audio")])
+                subtitle_codes = media.get("subtitles", [])[:6]
+                if subtitle_codes:
+                    rows.append([
+                        InlineKeyboardButton(f"字幕 {code}", callback_data=f"media:sub:{code}")
+                        for code in subtitle_codes
+                    ])
                 reply_markup = InlineKeyboardMarkup(rows)
             elif media.get("kind") == "playlist":
                 context.user_data["media_pending"] = {
@@ -1437,6 +1443,10 @@ async def media_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     elif data == "media:audio":
         kwargs = {"audio_only": True}
         action = "audio"
+    elif data.startswith("media:sub:"):
+        language = data.rsplit(":", 1)[1]
+        action = "subtitle"
+        kwargs = {"language": language}
     elif data.startswith("media:pl:"):
         try:
             kwargs = {"playlist_item": int(data.rsplit(":", 1)[1])}
@@ -1450,6 +1460,20 @@ async def media_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     status = await query.message.reply_text("⬇️ بدأ التحميل. هبلغك عند اكتماله...")
     temp_dir = tempfile.mkdtemp(prefix="mostafa_media_")
     try:
+        if action == "subtitle":
+            subtitle_paths = await asyncio.to_thread(
+                download_subtitle, pending["url"], temp_dir, kwargs["language"]
+            )
+            for subtitle_path in subtitle_paths:
+                with open(subtitle_path, "rb") as subtitle_file:
+                    await query.message.reply_document(
+                        document=subtitle_file, filename=os.path.basename(subtitle_path),
+                        caption=f"📝 الترجمة: {kwargs['language']}"
+                    )
+            save_media_history(user.id, pending["url"], pending.get("title", "Media"),
+                               f"subtitle:{kwargs['language']}", sum(os.path.getsize(p) for p in subtitle_paths))
+            await status.edit_text("✅ تم إرسال ملف الترجمة.")
+            return
         download_url = pending["url"]
         if action == "playlist":
             entries = pending.get("entries", [])
