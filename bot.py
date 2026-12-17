@@ -652,6 +652,7 @@ async def process_ai_message(
     image_context: str | None = None,
     web_context: str | None = None,
     reply_markup=None,
+    progress_message=None,
 ):
     user = update.effective_user
     message = update.effective_message
@@ -668,7 +669,7 @@ async def process_ai_message(
         draft = None
         try:
             history = get_history(user.id)
-            draft = await message.reply_text("🧠 CART3R.JAILBREAK بيشتغل على طلبك...")
+            draft = progress_message or await message.reply_text("🧠 CART3R.JAILBREAK بيشتغل على طلبك...")
             streamed_text = ""
             last_edit = 0.0
 
@@ -1295,14 +1296,18 @@ async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     f"النص المستخرج: {page['text']}"
                 )
             except Exception as exc:
+                error_text = f"{media_exc} {exc}".lower()
+                if "403" in error_text or "forbidden" in error_text:
+                    await status.edit_text(
+                        "CART3R.JAILBREAK : يا boss man، الموقع رفض طلب البوت (403 Forbidden). "
+                        "الرابط مش متاح للقراءة أو التنزيل من البوت حاليًا. "
+                        "مش هتجاوز حماية الموقع؛ جرّب رابط فيديو عام يسمح بتنزيله."
+                    )
+                    return
                 web_context = (
                     f"تعذر استخراج محتوى الرابط {page_url}: {str(exc)[:250]}. "
                     "لا تدّعِ أنك قرأت الصفحة؛ وضح للمستخدم حدود الوصول."
                 )
-        try:
-            await status.delete()
-        except Exception:
-            pass
         if media_preview:
             try:
                 await message.reply_photo(
@@ -1312,7 +1317,8 @@ async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
             except Exception:
                 logger.info("Media thumbnail preview could not be sent.")
         await process_ai_message(
-            update, context, text, web_context=web_context, reply_markup=reply_markup
+            update, context, text, web_context=web_context,
+            reply_markup=reply_markup, progress_message=status
         )
         return
 
