@@ -1411,7 +1411,6 @@ async def tiktok_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await send_tiktok_video(message, context.args[0].strip())
 
 
-async def tiktok_link_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     message = update.effective_message
     if message and message.text:
         await send_tiktok_video(message, message.text.strip().split()[0])
@@ -1451,7 +1450,15 @@ async def media_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     status = await query.message.reply_text("⬇️ بدأ التحميل. هبلغك عند اكتماله...")
     temp_dir = tempfile.mkdtemp(prefix="mostafa_media_")
     try:
-        path, info = await asyncio.to_thread(download_media, pending["url"], temp_dir, **kwargs)
+        download_url = pending["url"]
+        if action == "playlist":
+            entries = pending.get("entries", [])
+            selected_index = kwargs.pop("playlist_item") - 1
+            if selected_index < 0 or selected_index >= len(entries):
+                raise RuntimeError("عنصر قائمة التشغيل غير موجود.")
+            download_url = entries[selected_index].get("url") or download_url
+            kwargs = {}
+        path, info = await asyncio.to_thread(download_media, download_url, temp_dir, **kwargs)
         size = os.path.getsize(path)
         if size > 49 * 1024 * 1024:
             raise RuntimeError("الملف أكبر من حد الرفع الحالي (49 MB). لم يتم ضغطه لتجنب خفض الجودة.")
