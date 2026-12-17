@@ -1594,7 +1594,6 @@ def main():
     app.add_handler(MessageHandler(filters.PHOTO | filters.Document.IMAGE, image_message))
     app.add_handler(MessageHandler(filters.Document.ALL & filters.CaptionRegex(r"^/archive(?:@\w+)?(?:\s|$)"), archive_command))
     app.add_handler(MessageHandler(filters.Document.ALL, document_message))
-    app.add_handler(MessageHandler(filters.TEXT & filters.Regex(r"^https?://(?:www\.)?(?:tiktok\.com|vm\.tiktok\.com|vt\.tiktok\.com)/"), tiktok_link_message))
     for command in ("code", "debug", "explain", "optimize", "review", "build"):
         app.add_handler(CommandHandler(command, ai_shortcut))
     app.add_handler(CommandHandler("admin", admin_command))
