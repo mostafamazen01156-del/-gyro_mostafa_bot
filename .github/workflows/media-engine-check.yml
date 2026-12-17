@@ -16,5 +16,5 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Compile changed Python modules
+      - name: Compile changed Python modules after integration updates
         run: python -m compileall -q bot.py media_engine.py tiktok_downloader.py
