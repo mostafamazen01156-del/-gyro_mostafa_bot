@@ -1233,9 +1233,11 @@ async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
         status = await message.reply_text("🔎 بفحص الرابط وبجهّز سياقه للمحادثة...")
         web_context = ""
         reply_markup = None
+        media_preview = None
         try:
             media = await asyncio.to_thread(inspect_media_url, page_url)
             if media.get("kind") == "video":
+                media_preview = media.get("thumbnail")
                 context.user_data["media_pending"] = {
                     "url": page_url, "title": media.get("title", "Video"),
                     "heights": media.get("heights", []), "subtitles": media.get("subtitles", []),
@@ -1300,6 +1302,14 @@ async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await status.delete()
         except Exception:
             pass
+        if media_preview:
+            try:
+                await message.reply_photo(
+                    photo=media_preview,
+                    caption=f"🎬 {media.get('title', 'Video')[:180]} — معاينة الفيديو"
+                )
+            except Exception:
+                logger.info("Media thumbnail preview could not be sent.")
         await process_ai_message(
             update, context, text, web_context=web_context, reply_markup=reply_markup
         )
