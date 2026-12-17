@@ -122,13 +122,12 @@ def download_media(url, output_dir, height=None, audio_only=False, playlist_item
                            "preferredquality": "0"}]
     elif height:
         selector = f"bv*[height={int(height)}]+ba/b[height={int(height)}]"
-        postprocessors = [{"key": "FFmpegMerger"}]
+        postprocessors = []
     else:
         selector = "bv*+ba/b"
         postprocessors = [{"key": "FFmpegMerger"}]
     extra = {"format": selector, "merge_output_format": "mp4",
-             "max_filesize": MAX_TELEGRAM_UPLOAD_BYTES,
-             "postprocessors": postprocessors}
+             "max_filesize": MAX_TELEGRAM_UPLOAD_BYTES}
     if playlist_item is not None:
         extra["playlist_items"] = str(int(playlist_item))
         extra["noplaylist"] = True
