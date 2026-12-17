@@ -162,6 +162,15 @@ def inspect_media_url(url):
         with yt_dlp.YoutubeDL(_ydl_options(extra={"skip_download": True, "extract_flat": False})) as ydl:
             info = ydl.extract_info(url, download=False)
     except Exception as original_error:
+        # Do not retry protected pages through alternate request paths. A 403
+        # means the site denied this request; report it clearly instead.
+        error_text = str(original_error).lower()
+        if "403" in error_text or "forbidden" in error_text:
+            raise RuntimeError(
+                "الموقع رفض طلب البوت (403 Forbidden). الرابط قد يحتاج صلاحية أو "
+                "قد يمنع أدوات التحميل الآلية. أقدر أتعامل مع روابط الفيديو العامة "
+                "التي يسمح الموقع بتنزيلها، لكن مش هتجاوز حماية الموقع أو DRM."
+            ) from original_error
         direct_url = extract_embedded_media_url(url)
         if not direct_url:
             raise original_error
