@@ -1463,7 +1463,10 @@ async def media_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     status = await query.message.reply_text("⬇️ بدأ التحميل. هبلغك عند اكتماله...")
-    temp_dir = tempfile.mkdtemp(prefix="mostafa_media_")
+    media_root = os.getenv("MEDIA_DOWNLOAD_DIR")
+    if media_root:
+        os.makedirs(media_root, exist_ok=True)
+    temp_dir = tempfile.mkdtemp(prefix="mostafa_media_", dir=media_root or None)
     try:
         if action == "subtitle":
             subtitle_paths = await asyncio.to_thread(
