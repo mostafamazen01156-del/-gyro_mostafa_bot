@@ -6,7 +6,8 @@
       "tesseract-ocr",
       "tesseract-ocr-ara",
       "tesseract-ocr-eng",
-      "chromium"
+      "chromium",
+      "ffmpeg"
     ]
   }
 }
