@@ -29,6 +29,7 @@ from tiktok_downloader import download_tiktok_video
 from media_engine import (
     inspect_media_url, format_label, download_media,
     save_media_history, get_media_history, get_media_stats, download_subtitle,
+    upload_media_to_storage, MAX_TELEGRAM_UPLOAD_BYTES,
 )
 from altify_tools import triangle_results, youtube_estimate
 from database import (
@@ -1489,35 +1490,47 @@ async def media_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         async with _MEDIA_DOWNLOAD_SEMAPHORE:
             path, info = await asyncio.to_thread(download_media, download_url, temp_dir, **kwargs)
         size = os.path.getsize(path)
-        if size > 49 * 1024 * 1024:
-            raise RuntimeError("الملف أكبر من حد الرفع الحالي (49 MB). لم يتم ضغطه لتجنب خفض الجودة.")
         title = str(info.get("title") or pending.get("title") or "Media")
         save_media_history(user.id, pending["url"], title, action, size)
-        await status.edit_text("✅ التحميل اكتمل. جاري الإرسال دون إعادة ضغط...")
-        with open(path, "rb") as media_file:
-            if action == "audio":
-                await query.message.reply_audio(
-                    audio=media_file, title=title[:64],
-                    read_timeout=180, write_timeout=180, connect_timeout=30,
-                )
-            elif path.lower().endswith(".mp4"):
-                await query.message.reply_video(
-                    video=media_file, supports_streaming=True, caption=f"🎬 {title[:700]}",
-                    read_timeout=180, write_timeout=180, connect_timeout=30,
-                )
-            else:
-                await query.message.reply_document(
-                    document=media_file, filename=os.path.basename(path), caption=f"🎬 {title[:700]}",
-                    read_timeout=180, write_timeout=180, connect_timeout=30,
-                )
-        await status.edit_text("✅ تم إرسال الملف يا boss man.")
+        if size > MAX_TELEGRAM_UPLOAD_BYTES:
+            await status.edit_text("☁️ الملف كبير على تيليجرام. جاري رفعه للتخزين السحابي...")
+            download_link, uploaded_size, ttl = await asyncio.to_thread(
+                upload_media_to_storage, path, user.id, title
+            )
+            await status.edit_text(
+                "✅ الملف جاهز يا boss man.\n"
+                f"🎬 {title[:220]}\n"
+                f"📦 الحجم: {uploaded_size / (1024 ** 3):.2f} GB\n"
+                f"⏳ صلاحية الرابط: {ttl // 3600} ساعة\n\n"
+                f"رابط التحميل المباشر:\n{download_link}",
+                disable_web_page_preview=True,
+            )
+        else:
+            await status.edit_text("✅ التحميل اكتمل. جاري الإرسال دون إعادة ضغط...")
+            with open(path, "rb") as media_file:
+                if action == "audio":
+                    await query.message.reply_audio(
+                        audio=media_file, title=title[:64],
+                        read_timeout=180, write_timeout=180, connect_timeout=30,
+                    )
+                elif path.lower().endswith(".mp4"):
+                    await query.message.reply_video(
+                        video=media_file, supports_streaming=True, caption=f"🎬 {title[:700]}",
+                        read_timeout=180, write_timeout=180, connect_timeout=30,
+                    )
+                else:
+                    await query.message.reply_document(
+                        document=media_file, filename=os.path.basename(path), caption=f"🎬 {title[:700]}",
+                        read_timeout=180, write_timeout=180, connect_timeout=30,
+                    )
+            await status.edit_text("✅ تم إرسال الملف يا boss man.")
     except Exception as exc:
         logger.exception("Unified media download failed")
         error = str(exc)
         if "ffmpeg" in error.lower():
             error = "الموقع فصل الفيديو والصوت، ودمجه يحتاج FFmpeg على الاستضافة. لم يتم خفض الجودة."
         elif "too large" in error.lower() or "أكبر من حد" in error:
-            error = "حجم الملف يتجاوز حد Telegram Bot API الحالي. لم يتم ضغطه أو تقليل جودته."
+            error = "تعذر تجهيز الملف بالحجم المطلوب. لم يتم ضغطه أو تقليل جودته."
         await status.edit_text("❌ " + error[:900])
     finally:
         shutil.rmtree(temp_dir, ignore_errors=True)
