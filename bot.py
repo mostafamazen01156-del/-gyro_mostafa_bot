@@ -9,7 +9,7 @@ import tarfile
 import zipfile
 from urllib.parse import urlparse
 
-from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, BotCommand
 from telegram.ext import (
     Application,
     ApplicationHandlerStop,
@@ -1612,7 +1612,37 @@ async def error_handler(update: object, context: ContextTypes.DEFAULT_TYPE):
 
 async def post_init(application: Application):
     init_db()
-    logger.info("MOSTAFA AI database initialized")
+    commands = [
+        BotCommand("start", "بدء تشغيل MOSTAFA AI"),
+        BotCommand("help", "عرض المساعدة وكل الأوامر"),
+        BotCommand("menu", "فتح مركز التحكم والأقسام"),
+        BotCommand("code", "كتابة الأكواد والبرمجة"),
+        BotCommand("debug", "اكتشاف الأخطاء وإصلاحها"),
+        BotCommand("explain", "شرح الأكواد والمفاهيم"),
+        BotCommand("optimize", "تحسين الكود والأداء"),
+        BotCommand("review", "مراجعة الكود"),
+        BotCommand("build", "تخطيط وبناء المشاريع"),
+        BotCommand("search", "البحث على الويب بالمصادر"),
+        BotCommand("translate", "ترجمة النصوص"),
+        BotCommand("pycheck", "فحص كود Python"),
+        BotCommand("codelab", "فتح مختبر الأكواد"),
+        BotCommand("security", "فحص أمان كود Python"),
+        BotCommand("websec", "فحص إعدادات أمان موقع"),
+        BotCommand("analyze", "تحليل موقع ويب"),
+        BotCommand("db", "فحص قاعدة البيانات"),
+        BotCommand("health", "فحص حالة موارد التشغيل"),
+        BotCommand("status", "عرض حالة البوت"),
+        BotCommand("tiktok", "تحميل فيديو من TikTok"),
+        BotCommand("instagram", "تجهيز مسودة استئناف Instagram"),
+        BotCommand("facebook", "تجهيز طلب مراجعة Facebook"),
+        BotCommand("trig", "حاسبة المثلثات"),
+        BotCommand("ytmoney", "تقدير أرباح YouTube"),
+        BotCommand("mediahistory", "عرض سجل التحميلات"),
+        BotCommand("iginfo", "معلومات عامة عن حساب Instagram"),
+        BotCommand("reset", "مسح ذاكرة المحادثة"),
+    ]
+    await application.bot.set_my_commands(commands)
+    logger.info("MOSTAFA AI database initialized; Telegram command menu registered")
 
 
 def main():
