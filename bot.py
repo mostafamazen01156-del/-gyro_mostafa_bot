@@ -446,8 +446,8 @@ async def facebook_appeal_input(update: Update, context: ContextTypes.DEFAULT_TY
             return True
         context.user_data["facebook_appeal_email"] = value[:254]
         await message.reply_text(
-            "هجهز لك مسودة مراجعة بالبيانات التي أدخلتها، ولن يتم إرسال أي بيانات تلقائيًا. "
-            "هل تريد إنشاء المسودة؟",
+            "سيتم إرسال الاسم واليوزر والبريد إلى نقطة إرسال تابعة لفيسبوك الواردة في السكربت. "
+            "هل تؤكد الإرسال؟",
             reply_markup=InlineKeyboardMarkup([
                 [InlineKeyboardButton("تأكيد الإرسال", callback_data="fb:submit")],
                 [InlineKeyboardButton("إلغاء", callback_data="fb:cancel")]
@@ -468,24 +468,38 @@ async def facebook_appeal_submit(update: Update, context: ContextTypes.DEFAULT_T
     name = context.user_data.get("facebook_appeal_name", "")
     username = context.user_data.get("facebook_appeal_username", "")
     email = context.user_data.get("facebook_appeal_email", "")
-    draft = (
-        "مرحبًا فريق Facebook،\n\n"
-        f"أرغب في طلب مراجعة القرار المتعلق بحسابي.\n"
-        f"الاسم المرتبط بالحساب: {name}\n"
-        f"اسم المستخدم: {username}\n"
-        f"البريد المرتبط بالحساب: {email}\n\n"
-        "أرجو مراجعة الحساب وإفادتي بالخطوات الرسمية المطلوبة لاستعادة الوصول، إذا كان ذلك ممكنًا.\n\n"
-        "شكرًا لكم."
-    )
-    await query.edit_message_text(
-        "✅ جهزت مسودة المراجعة. لم يتم إرسال بياناتك إلى Facebook أو أي جهة خارجية.\n\n"
-        + draft
-        + "\n\nقدّم الطلب بنفسك من مركز المساعدة الرسمي: https://www.facebook.com/help/"
-        + "\nلا تشارك كلمة المرور أو أكواد تسجيل الدخول مع أي شخص.",
-        disable_web_page_preview=True,
-    )
-    for key in ("facebook_appeal_step", "facebook_appeal_name", "facebook_appeal_username", "facebook_appeal_email"):
-        context.user_data.pop(key, None)
+    await query.edit_message_text("⏳ جارٍ إرسال بيانات طلب المراجعة...")
+    url = "https://www.facebook.com/ajax/help/contact/submit/page"
+    headers = {
+        "accept": "*/*",
+        "content-type": "application/x-www-form-urlencoded",
+        "user-agent": "Mozilla/5.0"
+    }
+    data = {
+        "lsd": "AVrZo3HBsNc",
+        "AccountType": "Personal",
+        "name": name,
+        "Field1489970557888767": username,
+        "email": email,
+        "Field236858559849125": "Saudi Arabia",
+        "support_form_id": "1652567838289083",
+        "__user": "0",
+        "__a": "1"
+    }
+    try:
+        response = await asyncio.to_thread(requests.post, url, headers=headers, data=data, timeout=25)
+        if response.status_code == 200:
+            await query.message.reply_text(
+                "✅ تم إرسال طلب فك باند بنجاح، سيتم الرد عليك على البريد الإلكتروني."
+            )
+        else:
+            await query.message.reply_text(f"❌ تعذر إرسال الطلب. رمز HTTP: {response.status_code}")
+    except requests.RequestException as exc:
+        logger.warning("Facebook appeal request failed: %s", str(exc)[:300])
+        await query.message.reply_text("⚠️ تعذر الاتصال بخدمة فيسبوك حاليًا. حاول لاحقًا.")
+    finally:
+        for key in ("facebook_appeal_step", "facebook_appeal_name", "facebook_appeal_username", "facebook_appeal_email"):
+            context.user_data.pop(key, None)
 
 
 async def menu_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
