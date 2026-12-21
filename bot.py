@@ -186,106 +186,128 @@ def get_user_lock(user_id: int) -> asyncio.Lock:
 
 def main_menu_keyboard():
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("📊 Dashboard", callback_data="menu:dashboard"),
-         InlineKeyboardButton("💻 Code Lab", callback_data="menu:code")],
-        [InlineKeyboardButton("🧰 Developer Tools", callback_data="menu:tools"),
-         InlineKeyboardButton("🛡 Security Center", callback_data="menu:security")],
-        [InlineKeyboardButton("🧩 Altify Tools", callback_data="menu:altify")],
-        [InlineKeyboardButton("🔐 CHECKER VIP", callback_data="menu:vip")],
-        [InlineKeyboardButton("📸 Instagram Support", callback_data="ig:start")],
-        [InlineKeyboardButton("🔎 Public Instagram Info", callback_data="menu:iginfo")],
-        [InlineKeyboardButton("🔓 Facebook Account Appeal", callback_data="fb:start")],
-        [InlineKeyboardButton("📚 Commands", callback_data="menu:commands"),
-         InlineKeyboardButton("⚙️ Settings", callback_data="menu:settings")],
-        [InlineKeyboardButton("ℹ️ About", callback_data="menu:about")],
+        [InlineKeyboardButton("📊 لوحة التحكم", callback_data="menu:dashboard"),
+         InlineKeyboardButton("🤖 المساعد الذكي", callback_data="menu:about")],
+        [InlineKeyboardButton("💻 مختبر البرمجة", callback_data="menu:code"),
+         InlineKeyboardButton("🧰 أدوات المطور", callback_data="menu:tools")],
+        [InlineKeyboardButton("🛡 مركز الأمان", callback_data="menu:security"),
+         InlineKeyboardButton("💾 الملفات والصوت", callback_data="menu:files")],
+        [InlineKeyboardButton("🎬 مركز الوسائط", callback_data="menu:media"),
+         InlineKeyboardButton("⌨️ الأدوات الطرفية", callback_data="menu:terminal")],
+        [InlineKeyboardButton("📸 أدوات Instagram", callback_data="menu:iginfo"),
+         InlineKeyboardButton("🔓 دعم Facebook", callback_data="fb:start")],
+        [InlineKeyboardButton("🧩 الحاسبات", callback_data="menu:altify"),
+         InlineKeyboardButton("🔐 CHECKER VIP", callback_data="menu:vip")],
+        [InlineKeyboardButton("📚 دليل الأوامر", callback_data="menu:commands"),
+         InlineKeyboardButton("⚙️ الإعدادات", callback_data="menu:settings")],
     ])
 
 
 MENU_PANELS = {
     "dashboard": (
-        "📊 MOSTAFA AI — Dashboard\n\n"
-        "الحالة: البوت يستقبل أوامر تيليجرام عند تشغيل الاستضافة.\n"
-        "المحرك: OpenRouter\n"
-        "الذاكرة: سجل محادثات لكل مستخدم عبر SQLite.\n\n"
-        "استخدم /status لمعرفة حالة التطبيق."
+        "📊 لوحة تحكم MOSTAFA AI\\n"
+        "━━━━━━━━━━━━━━━━━━\\n"
+        "الحالة: متصل عند تشغيل الاستضافة.\\n"
+        "الذاكرة: سجل محادثة منفصل لكل مستخدم.\\n"
+        "الذكاء الاصطناعي: عبر مزود النموذج المضبوط في الاستضافة.\\n\\n"
+        "الأوامر: /status للحالة و /health لموارد التشغيل."
     ),
     "code": (
-        "💻 CODE LAB\n\n"
-        "يدعم المساعد كتابة ومراجعة وشرح أكواد Python وJavaScript وTypeScript "
-        "وHTML/CSS وC# وواجهات API وقواعد البيانات وUnity وAndroid.\n\n"
-        "استخدم /code ثم اكتب المطلوب، أو أرسل طلبك مباشرة."
+        "💻 مختبر البرمجة\\n"
+        "━━━━━━━━━━━━━━━━━━\\n"
+        "كتابة الأكواد • شرحها • تصحيح الأخطاء • تحسين الأداء • مراجعة المشاريع.\\n"
+        "يدعم Python وJavaScript وTypeScript وHTML/CSS وC# وواجهات API وقواعد البيانات.\\n\\n"
+        "ابدأ بـ /code أو /debug أو /explain أو /optimize أو /review أو /build.\\n"
+        "فحص Python: /pycheck — تنفيذ الكود الخارجي: /run."
     ),
     "tools": (
-        "🧰 DEVELOPER TOOLS\n\n"
-        "توليد الأكواد • تحليل الأخطاء • تصميم الواجهات • تخطيط الملفات "
-        "• مراجعة الأداء • تصميم API.\n\n"
-        "بعض الأدوات هنا مساعدة نصية من محرك الذكاء الاصطناعي وليست برامج تنفيذ مستقلة."
+        "🧰 أدوات المطور\\n"
+        "━━━━━━━━━━━━━━━━━━\\n"
+        "تحليل المواقع • البحث بالمصادر • فحص الملفات • قواعد البيانات • تشخيص الأخطاء.\\n\\n"
+        "/search للبحث — /analyze لتحليل موقع — /db لفحص قاعدة البيانات."
     ),
     "security": (
-        "🛡 SECURITY CENTER\n\n"
-        "مراجعة الكود • فحص الإعدادات والصلاحيات • التحقق من المدخلات "
-        "• تدقيق الاعتماديات • تحليل السجلات • تشخيص الشبكات المصرح بها.\n"
-        "استخدم /security لكود Python و /websec URL لفحص HTTPS وترويسات موقعك بشكل سلبي.\n\n"
-        "الفحص محدود بالمؤشرات الأساسية ولا ينفذ استغلالًا أو هجومًا."
+        "🛡 مركز الأمان\\n"
+        "━━━━━━━━━━━━━━━━━━\\n"
+        "فحص دفاعي للكود والمواقع التي تملك تصريحًا بفحصها.\\n"
+        "/security لفحص كود Python.\\n"
+        "/websec لفحص إعدادات أمان موقع عام.\\n"
+        "/ssl و /dns و /http لفحوصات شبكية محدودة وآمنة.\\n\\n"
+        "لا ينفّذ البوت هجمات أو تجاوزًا لصلاحيات المواقع."
+    ),
+    "files": (
+        "💾 مركز الملفات والصوت\\n"
+        "━━━━━━━━━━━━━━━━━━\\n"
+        "أرسل صورة لتحليلها وقراءة النص الظاهر فيها.\\n"
+        "أرسل ملف PDF أو DOCX أو XLSX أو CSV أو ملفًا نصيًا أو ZIP لتحليله.\\n"
+        "أرسل رسالة صوتية لتحويلها إلى نص إذا كانت خدمة التفريغ مضبوطة.\\n\\n"
+        "لفحص أرشيف ZIP: أرفقه مع التعليق /archive."
+    ),
+    "media": (
+        "🎬 مركز الوسائط\\n"
+        "━━━━━━━━━━━━━━━━━━\\n"
+        "أرسل رابط فيديو أو قائمة تشغيل مدعومة، وسيعرض البوت الجودات والخيارات المتاحة.\\n"
+        "/tiktok لتحميل رابط TikTok.\\n"
+        "/mediahistory لعرض سجل تحميلاتك.\\n\\n"
+        "التنزيل يعتمد على إتاحة المحتوى للعامة وسياسات المنصة وحدود Telegram."
+    ),
+    "terminal": (
+        "⌨️ الأدوات الطرفية الآمنة\\n"
+        "━━━━━━━━━━━━━━━━━━\\n"
+        "/terminal لعرض دليل الأوامر.\\n"
+        "/dns و /ssl و /http و /ipinfo لفحوصات الشبكة.\\n"
+        "/qr و /json و /api لمعالجة البيانات وطلبات القراءة.\\n"
+        "/workspace و /sql لمساحة العمل وقاعدة المختبر.\\n"
+        "/sandbox و /run و /runtimes لحالة مشغل الأكواد المعزول.\\n\\n"
+        "أوامر النظام العشوائية لا تعمل داخل عملية البوت."
     ),
     "commands": (
-        "📚 COMMAND DIRECTORY\n\n"
-        "/start — البداية\n/help — المساعدة\n/menu — القائمة\n"
-        "/code — كتابة كود\n/debug — تصحيح خطأ\n/explain — شرح\n"
-        "/optimize — تحسين\n/review — مراجعة\n/build — تخطيط وبناء\n"
-        "/status — حالة البوت\n/health — فحص موارد التشغيل\n/search — بحث ويب بالمصادر\n/pycheck — فحص تركيب Python\n/reset — مسح ذاكرتك\n/tiktok — تحميل فيديو تيك توك\n/instagram — تجهيز طلب استئناف إنستجرام\n/iginfo username — معلومات الحساب العامة\n/trig — حاسبة المثلثات\n/ytmoney — حاسبة أرباح يوتيوب"
+        "📚 دليل أوامر MOSTAFA AI\\n"
+        "━━━━━━━━━━━━━━━━━━\\n"
+        "الأساسيات: /start /help /menu /status /health /monitor\\n"
+        "البرمجة: /code /debug /explain /optimize /review /build /pycheck /codelab /run /runfile /runtimes\\n"
+        "البحث والمواقع: /search /analyze /websec /security\\n"
+        "الملفات والبيانات: /db /archive /workspace /sql /json /qr /api\\n"
+        "الشبكات: /terminal /dns /ssl /http /ipinfo\\n"
+        "الوسائط: /tiktok /mediahistory\\n"
+        "التواصل: /instagram /facebook /iginfo\\n"
+        "الحاسبات: /trig /ytmoney\\n"
+        "الذاكرة: /reset\\n\\n"
+        "أوامر الإدارة متاحة للمالك فقط."
     ),
     "iginfo": (
-        "🔎 PUBLIC INSTAGRAM INFO\n\n"
-        "استخدم /iginfo username لعرض المعلومات العامة لحساب واحد تختاره.\n"
-        "يعرض الاسم والمتابعين والمنشورات والتوثيق وحالة الخصوصية إذا أتاح Instagram البيانات.\n"
-        "لا يفحص توفر Gmail أو يستدعي استرداد الحسابات أو يجمع حسابات عشوائية."
+        "📸 معلومات Instagram العامة\\n"
+        "━━━━━━━━━━━━━━━━━━\\n"
+        "استخدم /iginfo username لعرض المعلومات العامة لحساب واحد تختاره.\\n"
+        "لا يطلب البوت كلمة المرور أو أكواد تسجيل الدخول."
     ),
     "vip": (
-        "🔐 CHECKER VIP — دليل الأداة\n\n"
-        "المميزات الموجودة في ملف CHECKER VIP الأصلي:\n"
-        "• تفعيل الأداة بكود خاص بها يصدر من سيرفر الأداة.\n"
-        "• حفظ معرّف المستخدم محليًا لتذكّر التفعيل.\n"
-        "• فحص حالة التفعيل والانتهاء والحظر من السيرفر.\n"
-        "• إعادة محاولة الاتصال عند حدوث مشكلة شبكة.\n"
-        "• تحميل واجهة العميل الخاصة بالأداة بعد التحقق.\n\n"
-        "📲 طريقة التشغيل على Termux:\n"
-        "1) pkg update -y\n"
-        "2) pkg install python -y\n"
-        "3) pip install requests\n"
-        "4) احفظ الملف باسم checker.py\n"
-        "5) python checker.py\n\n"
-        "🔑 لو الأداة الأصلية طلبت كود تفعيل، فهذا الكود يخص CHECKER VIP وحدها، "
-        "ولا علاقة له باشتراك MOSTAFA AI. استخدام البوت يظل متاحًا بدون كود VIP.\n\n"
-        "⚠️ تنبيه أمني مهم: النسخة المرسلة تتصل بسيرفر عبر HTTP ثم تشغّل كود Python "
-        "يصل منه باستخدام exec. لا تشغّلها إلا إذا كنت تثق تمامًا في مصدر السيرفر "
-        "والكود؛ والأفضل استخدام HTTPS ومراجعة الكود قبل تشغيله.\n\n"
-        "هذا القسم دليل تشغيل وشرح، وليس مشغّلًا للكود عن بُعد داخل البوت."
+        "🔐 CHECKER VIP — دليل الأداة\\n"
+        "━━━━━━━━━━━━━━━━━━\\n"
+        "هذا القسم يعرض دليل تشغيل الأداة الأصلية فقط، ولا يشغّل كودًا بعيدًا داخل البوت.\\n"
+        "أي كود يصل من خادم خارجي يجب مراجعته قبل تشغيله."
     ),
     "settings": (
-        "⚙️ SETTINGS\n\n"
-        "اللغة الحالية: يتم تحديدها تلقائيًا من لغة رسالتك.\n"
-        "الذاكرة: تُحفظ المحادثات في قاعدة بيانات البوت.\n"
+        "⚙️ الإعدادات\\n"
+        "━━━━━━━━━━━━━━━━━━\\n"
+        "اللغة: يتعامل المساعد مع العربية والإنجليزية تلقائيًا.\\n"
+        "الذاكرة: تُحفظ المحادثات في سجل منفصل لكل مستخدم.\\n"
         "استخدم /reset لمسح سجل محادثتك."
     ),
     "about": (
-        "ℹ️ ABOUT\n\n"
-        "MOSTAFA AI\n"
-        "Persona: CART3R.JAILBREAK / Modark\n"
-        "الإصدار: 1.3.0\n"
-        "واجهة: Telegram"
+        "🤖 MOSTAFA AI\\n"
+        "━━━━━━━━━━━━━━━━━━\\n"
+        "CART3R.JAILBREAK — مساعد ذكي للبرمجة والبحث والأدوات والمهام.\\n"
+        "الواجهة: Telegram\\n"
+        "الهدف: تجربة موحدة وواضحة مع الحفاظ على وظائف البوت."
     ),
     "altify": (
-        "🧩 ALTIFY TOOLS — SOURCE CATALOG\n\n"
-        "المصدر: Altify-Developing-Main.\n"
-        "الحاسبات الآمنة المنقولة للبوت:\n"
-        "• /trig OPPOSITE HYPOTENUSE ADJACENT — حاسبة مثلث قائم.\n"
-        "• /ytmoney VIEWS MONEY [online|finance|other|cooking|tech] — تقدير أرباح يوتيوب.\n\n"
-        "مثال: /trig 3 5 4\n"
-        "مثال: /ytmoney 100000 100 other\n\n"
-        "باقي المستودع متعدد اللغات ويحتوي تطبيقات ويب وملفات ZIP وأدوات تحتاج مراجعة وترحيلًا منفصلًا.\n"
-        "المصدر: https://github.com/Altify-Developing/Altify-Developing-Main\n"
-        "تفاصيل الاستيراد والترخيص داخل third_party/altify/."
+        "🧩 الحاسبات والأدوات\\n"
+        "━━━━━━━━━━━━━━━━━━\\n"
+        "/trig OPPOSITE HYPOTENUSE ADJACENT — حاسبة المثلثات.\\n"
+        "/ytmoney VIEWS MONEY [CATEGORY] — تقدير أرباح YouTube.\\n\\n"
+        "مثال: /trig 3 5 4\\n"
+        "مثال: /ytmoney 100000 100 other"
     ),
 }
 
@@ -424,8 +446,8 @@ async def facebook_appeal_input(update: Update, context: ContextTypes.DEFAULT_TY
             return True
         context.user_data["facebook_appeal_email"] = value[:254]
         await message.reply_text(
-            "سيتم إرسال الاسم واليوزر والبريد إلى نقطة إرسال تابعة لفيسبوك الواردة في السكربت. "
-            "هل تؤكد الإرسال؟",
+            "هجهز لك مسودة مراجعة بالبيانات التي أدخلتها، ولن يتم إرسال أي بيانات تلقائيًا. "
+            "هل تريد إنشاء المسودة؟",
             reply_markup=InlineKeyboardMarkup([
                 [InlineKeyboardButton("تأكيد الإرسال", callback_data="fb:submit")],
                 [InlineKeyboardButton("إلغاء", callback_data="fb:cancel")]
@@ -446,38 +468,24 @@ async def facebook_appeal_submit(update: Update, context: ContextTypes.DEFAULT_T
     name = context.user_data.get("facebook_appeal_name", "")
     username = context.user_data.get("facebook_appeal_username", "")
     email = context.user_data.get("facebook_appeal_email", "")
-    await query.edit_message_text("⏳ جارٍ إرسال بيانات طلب المراجعة...")
-    url = "https://www.facebook.com/ajax/help/contact/submit/page"
-    headers = {
-        "accept": "*/*",
-        "content-type": "application/x-www-form-urlencoded",
-        "user-agent": "Mozilla/5.0"
-    }
-    data = {
-        "lsd": "AVrZo3HBsNc",
-        "AccountType": "Personal",
-        "name": name,
-        "Field1489970557888767": username,
-        "email": email,
-        "Field236858559849125": "Saudi Arabia",
-        "support_form_id": "1652567838289083",
-        "__user": "0",
-        "__a": "1"
-    }
-    try:
-        response = await asyncio.to_thread(requests.post, url, headers=headers, data=data, timeout=25)
-        if response.status_code == 200:
-            await query.message.reply_text(
-                "✅ تم إرسال طلب فك باند بنجاح، سيتم الرد عليك على البريد الإلكتروني."
-            )
-        else:
-            await query.message.reply_text(f"❌ تعذر إرسال الطلب. رمز HTTP: {response.status_code}")
-    except requests.RequestException as exc:
-        logger.warning("Facebook appeal request failed: %s", str(exc)[:300])
-        await query.message.reply_text("⚠️ تعذر الاتصال بخدمة فيسبوك حاليًا. حاول لاحقًا.")
-    finally:
-        for key in ("facebook_appeal_step", "facebook_appeal_name", "facebook_appeal_username", "facebook_appeal_email"):
-            context.user_data.pop(key, None)
+    draft = (
+        "مرحبًا فريق Facebook،\\n\\n"
+        f"أرغب في طلب مراجعة القرار المتعلق بحسابي.\\n"
+        f"الاسم المرتبط بالحساب: {name}\\n"
+        f"اسم المستخدم: {username}\\n"
+        f"البريد المرتبط بالحساب: {email}\\n\\n"
+        "أرجو مراجعة الحساب وإفادتي بالخطوات الرسمية المطلوبة لاستعادة الوصول، إذا كان ذلك ممكنًا.\\n\\n"
+        "شكرًا لكم."
+    )
+    await query.edit_message_text(
+        "✅ جهزت مسودة المراجعة. لم يتم إرسال بياناتك إلى Facebook أو أي جهة خارجية.\\n\\n"
+        + draft
+        + "\\n\\nقدّم الطلب بنفسك من مركز المساعدة الرسمي: https://www.facebook.com/help/"
+        + "\\nلا تشارك كلمة المرور أو أكواد تسجيل الدخول مع أي شخص.",
+        disable_web_page_preview=True,
+    )
+    for key in ("facebook_appeal_step", "facebook_appeal_name", "facebook_appeal_username", "facebook_appeal_email"):
+        context.user_data.pop(key, None)
 
 
 async def menu_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
