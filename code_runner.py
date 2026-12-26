@@ -255,7 +255,9 @@ async def runtimes_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 def register_code_runner(application: Application):
-    application.add_handler(CommandHandler("run", run_command))
-    application.add_handler(CommandHandler("runtimes", runtimes_command))
     from telegram.ext import MessageHandler, filters
-    application.add_handler(MessageHandler(filters.Document.ALL & filters.CaptionRegex(r"^/runfile(?:@\w+)?(?:\s|$)"), run_file_command))
+    owner = os.getenv("OWNER_ID", "").strip()
+    owner_only = filters.User(user_id=[int(owner)] if owner.isdigit() else [])
+    application.add_handler(CommandHandler("run", run_command, filters=owner_only))
+    application.add_handler(CommandHandler("runtimes", runtimes_command))
+    application.add_handler(MessageHandler(owner_only & filters.Document.ALL & filters.CaptionRegex(r"^/runfile(?:@\w+)?(?:\s|$)"), run_file_command))
