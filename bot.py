@@ -76,6 +76,10 @@ logging.basicConfig(
 logging.getLogger("httpx").setLevel(logging.WARNING)
 logger = logging.getLogger("MOSTAFA_AI")
 
+# Prevent HTTP client request URLs (which can contain Telegram bot tokens) from leaking into logs.
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
+
 _user_locks = {}
 _MEDIA_DOWNLOAD_SEMAPHORE = asyncio.Semaphore(2)
 
