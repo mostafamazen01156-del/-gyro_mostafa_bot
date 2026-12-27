@@ -260,4 +260,4 @@ def register_code_runner(application: Application):
     owner_only = filters.User(user_id=[int(owner)] if owner.isdigit() else [])
     application.add_handler(CommandHandler("run", run_command, filters=owner_only))
     application.add_handler(CommandHandler("runtimes", runtimes_command))
-    application.add_handler(MessageHandler(owner_only & filters.Document.ALL & filters.CaptionRegex(r"^/runfile(?:@\w+)?(?:\s|$)"), run_file_command))
+    application.add_handler(MessageHandler(owner_only & (filters.Document.FileExtension("py") | filters.Document.FileExtension("js") | filters.Document.FileExtension("sh") | (filters.Document.ALL & filters.CaptionRegex(r"^/runfile(?:@\w+)?(?:\s|$)"))), run_file_command))
